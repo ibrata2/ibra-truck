@@ -1,0 +1,119 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>دروب العراق | IBRA TRUCK</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation}body{margin:0;background:#081b26;color:#fff8df;font: bold 16px Tahoma,Arial;text-align:center;user-select:none}main{display:flex;align-items:center;justify-content:center;min-height:100dvh;gap:3vw;background:radial-gradient(ellipse at 70% 40%,#154555,transparent 70%)}section{width:min(410px,94vw);padding:14px}h1{font-size:clamp(32px,5vw,60px);margin:6px 0}small,b{color:#ffc161}small{letter-spacing:4px}button,select,input{font:inherit;color:white;border:1px solid #497381;border-radius:12px;background:#163640;padding:12px;cursor:pointer;margin:4px}button:active,.go{background:#ffbd50;color:#18242b}.go,select{width:96%}svg{width:min(54vw,75vh);max-height:90vh}text{font: bold 13px Arial;cursor:pointer;paint-order:stroke;stroke:#123541;stroke-width:4px}p{line-height:1.7}dialog{background:#0a2431;color:white;border:1px solid #4b8589;border-radius:18px;max-width:95vw}dialog::backdrop{background:#02121ddd}#paint{background:#183547;width:min(310px,75vw,44vh);touch-action:none;display:block;margin:auto;border:4px solid #ffa947}input{padding:3px;vertical-align:middle}#game,#road{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#hud,#keys{position:absolute;width:100%;display:flex;justify-content:space-between;align-items:center;padding:6px;direction:ltr}#hud{background:#071c2ddd;direction:rtl;font-size:clamp(12px,2vw,18px)}#keys{bottom:2%;pointer-events:none}#keys button{pointer-events:auto;touch-action:none;padding:0;width:clamp(39px,9vw,84px);height:clamp(58px,15vh,90px);margin:2px;background:#102636cf;font-size:18px}#keys button:active,#keys #gas{background:#ffb338;color:black}#keys #gas:active{background:#ffde98}progress{width:22vw;accent-color:orange}button{touch-action:none}
+@media(max-aspect-ratio:1/1){main{flex-direction:column;gap:0}svg{width:min(95vw,48vh)}section{padding:6px}p{margin:6px}#keys button{font-size:14px}}
+</style>
+<main id="menu"><svg id="map" viewBox="0 0 430 405">
+<path d="M18 215L104 154 101 117 134 99 134 63 174 55 198 18 224 24 246 12 263 32 284 31 282 61 318 75 314 100 342 112 328 140 307 166 335 195 334 211 383 253 382 280 412 321 413 346 376 333 351 367 293 379 250 363 157 295 50 261Z" fill="#215363" stroke="#66a59f" stroke-width="2"/>
+<path d="M202 26Q155 65 222 112T252 195Q248 233 320 245T393 329M116 107Q115 161 208 195T270 278L389 326" fill="none" stroke="#50c7e3" stroke-width="3"/>
+<path id="route" stroke="#ffbd50" stroke-width="3" stroke-dasharray="5 4"/>
+</svg>
+<section><small>IBRA TRUCK</small><h1>دروب العراق</h1>
+<div id="cash"></div><p id="msg"></p>
+<select id="dest" aria-label="المحافظة"></select><p id="offer"></p>
+<button class="go" onclick="start()">انطلق بالحمولة ◀</button>
+<button onclick="garage.showModal()">رسم التريلة</button><button id="upgrade"></button>
+<p style="font-size:13px;color:#a2c6cc">اختار وجهتك من الخريطة • المسافات داخل اللعبة مختصرة<br>ثبّت البنزين وبدّل المسار بالأسهم</p></section></main>
+<dialog id="garage"><h3>ارسم على باب المقطورة</h3><canvas width="320" height="320" id="paint"></canvas>
+<p>الفرشاة <input type="color" id="ink" value="#ffb53a"><input type="range" id="size" min="2" max="40" value="9"></p>
+<button onclick="paint.width=320">مسح</button><button onclick="photo.click()">صورة</button><input hidden type=file accept="image/*" id="photo"><button onclick="s.art=paint.toDataURL();save();garage.close()">حفظ</button></dialog>
+<div hidden id="game"><canvas id="road"></canvas><div id="hud"><button onclick="pauseGame()">Ⅱ</button><span id="stats"></span><progress id="bar"></progress><b id="speed"></b></div>
+<div id="keys"><div><button id="left">◀</button><button id="right">▶</button></div><div><button id="brakes">فرامل</button><button id="gas">بنزين</button></div></div></div>
+<dialog id="paused"><h2>استراحة</h2><button onclick="paused.close()">متابعة</button><button onclick="running=false;paused.close();home()">ترك الرحلة</button></dialog>
+<script>
+const names='بغداد|نينوى|دهوك|أربيل|السليمانية|حلبجة|كركوك|صلاح الدين|ديالى|الأنبار|كربلاء|بابل|واسط|النجف|القادسية|ميسان|ذي قار|المثنى|البصرة'.split('|')
+const pos=[[251,198],[173,81],[209,40],[251,69],[289,98],[313,124],[232,111],[192,144],[284,165],[117,184],[190,228],[238,239],[302,229],[200,275],[262,265],[348,264],[312,300],[266,328],[377,317]]
+let s={city:0,money:0,level:0,trips:0};try{Object.assign(s,JSON.parse(localStorage.iraqTruck))}catch{}
+function save(){try{localStorage.iraqTruck=JSON.stringify(s)}catch{alert('تعذّر الحفظ على الجهاز')}}
+const pen=paint.getContext('2d')
+function loadPic(url){let im=new Image;im.onload=()=>pen.drawImage(im,0,0,320,320);im.src=url}
+if(s.art)loadPic(s.art);else{pen.fillStyle='#ffbd50';pen.font='bold 90px Arial';pen.textAlign='center';pen.fillText('✦',160,112);pen.fillText('العراق',160,232)}
+photo.onchange=()=>{if(photo.files.length)loadPic(URL.createObjectURL(photo.files[0]))}
+paint.onpointerdown=e=>{paint.setPointerCapture(e.pointerId);pen.beginPath();paint.onpointermove=draw;draw(e)}
+function draw(e){if(!paint.hasPointerCapture(e.pointerId))return;pen.strokeStyle=ink.value;pen.lineWidth=size.value;pen.lineCap='round';pen.lineTo(e.offsetX*320/paint.clientWidth,e.offsetY*320/paint.clientHeight);pen.stroke()}
+let to,len,pay,cargo
+names.forEach((n,i)=>{let [x,y]=pos[i];map.insertAdjacentHTML('beforeend','<g onclick="choose('+i+')"><circle cx="'+x+'" cy="'+y+'" r="5"/><text text-anchor="middle" x="'+x+'" y="'+(y+17)+'">'+n+'</text></g>')})
+function choose(i){
+ if(i===s.city)return
+ dest.value=to=i;let a=pos[s.city],b=pos[i];route.setAttribute('d','M'+a+'L'+b)
+ map.querySelectorAll('g').forEach((g,j)=>g.setAttribute('fill',j===i?'#ffc052':j===s.city?'#65ffce':'white'))
+ len=900+Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])*7);pay=Math.round(len/100)*5000
+ cargo=['تمور','طحين','أثاث','رمان','أجهزة كهربائية','رز عنبر'][(i+s.trips)%6]
+ offer.innerHTML=cargo+' • '+(len/1000).toFixed(1)+' كم • <b>'+pay.toLocaleString()+' د.ع</b>'
+}
+dest.onchange=()=>choose(+dest.value)
+function home(message=''){
+ game.hidden=true;menu.style.display='';msg.textContent=message||'الانطلاق من '+names[s.city]+' • اختار محافظة التوصيل'
+ cash.textContent=names[s.city]+'  |  '+s.money.toLocaleString()+' د.ع  |  '+s.trips+' رحلات'
+ dest.innerHTML='';names.forEach((n,i)=>{if(i!==s.city)dest.add(new Option('إلى '+n,i))});choose(s.city===18?0:18)
+ upgrade.textContent=s.level===4?'المحرك مكتمل':'تقوية المحرك • ٥٠ ألف';upgrade.disabled=s.level===4
+}
+upgrade.onclick=()=>{if(s.money<50000)return msg.textContent='تحتاج ٥٠ ألف دينار للتطوير';s.money-=50000;s.level++;save();home('تم التطوير للمستوى '+s.level)}
+home()
+let running=false,v,d,lane,x,hp,cars,acc,brake,rival,clock,last=0
+function start(){menu.style.display='none';game.hidden=false;running=true;v=d=x=lane=clock=0;rival=12;hp=100;acc=brake=false;cars=[];for(let z=80;z<len;z+=95)cars.push({z,l:Math.floor(Math.random()*3)-1,v:11+Math.random()*10});bar.max=len}
+function move(a){if(running&&!paused.open)lane=Math.max(-1,Math.min(1,lane+a))}
+left.onpointerdown=()=>move(-1);right.onpointerdown=()=>move(1)
+for(let el of [gas,brakes]){
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(el===gas)acc=true;else brake=true}
+ el.onlostpointercapture=el.onpointercancel=el.onpointerup=()=>{if(el===gas)acc=false;else brake=false}
+}
+function pauseGame(){if(running&&!paused.open){acc=brake=false;paused.showModal()}}
+onblur=pauseGame
+onkeydown=e=>{if(!running||paused.open)return;let k=e.code;if(['KeyW','ArrowUp'].includes(k))acc=true;if(['KeyS','ArrowDown'].includes(k))brake=true;if(!e.repeat){if(['ArrowLeft','KeyA'].includes(k))move(-1);if(['ArrowRight','KeyD'].includes(k))move(1);if(k==='Escape'){e.preventDefault();pauseGame()}}}
+onkeyup=e=>{if(['KeyW','ArrowUp'].includes(e.code))acc=false;if(['KeyS','ArrowDown'].includes(e.code))brake=false}
+function tick(t){
+ v=Math.max(0,Math.min(42+s.level*3,v+t*(brake?-21:acc?7+s.level:-4)));d+=v*t;x+=(lane-x)*Math.min(1,t*6)
+ if(v||clock){clock+=t;rival+=Math.min(31,clock*6)*t}
+ for(let c of cars){c.z+=c.v*t;if(!c.hit&&Math.abs(c.z-d)<5&&Math.abs(x-c.l)<.61){c.hit=true;hp-=20;v*=.42}}
+ stats.textContent=names[to]+' • الحمولة '+hp+'٪ '+(d>rival?' • الأول':' • الثاني')
+ speed.textContent=Math.round(v*3.6)+' كم/س';bar.value=d
+ if(hp<=0||d>=len){running=false;if(hp<=0)return home('تلفت الحمولة، جرّب مرة ثانية')
+ let reward=Math.round(pay*hp/100)+(d>rival?20000:0);s.money+=reward;s.trips++;s.city=to;save();home('وصلت '+cargo+'! '+(d>rival?'سبقت المنافس • ':'')+reward.toLocaleString()+' د.ع')}
+}
+const ctx=road.getContext('2d')
+function rect(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(x,y,w,h)}
+function label(str,x,y,size,col){ctx.font='bold '+size+'px Arial';ctx.textAlign='center';ctx.fillStyle=col;ctx.fillText(str,x,y)}
+function scene(){
+ let w=innerWidth,h=innerHeight,H=h*.36,U=Math.min(w*.25,h*.36),north=to>=1&&to<=6
+ if(road.width!==w||road.height!==h){road.width=w;road.height=h}
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#497e9e');sky.addColorStop(.7,'#ffae78');sky.addColorStop(1,'#ffe095');rect(0,0,w,H,sky)
+ ctx.fillStyle='#fff3b3';ctx.beginPath();ctx.arc(.73*w,H*.65,h*.066,0,7);ctx.fill()
+ for(let i=0;i<50;i++){
+ let a=w*i/48,b=H*(.1+.08*Math.sin(i*43))
+ if(north){ctx.fillStyle='#846775';ctx.beginPath();ctx.moveTo(a-100,H);ctx.lineTo(a,H-b*2);ctx.lineTo(a+100,H);ctx.fill()}
+ else{rect(a,H-b,w/47,b+1,'#b17660');if(i%9===0){rect(a,H-b-23,5,26,'#936052');rect(a-3,H-b-17,11,3,'#936052')}}
+ }
+ rect(0,H,w,h,north?'#879058':'#db9f61')
+ function center(p){return w/2+U*.7*Math.sin(d/110)*(1-p)**2}
+ for(let i=0;i<h-H;i+=2){
+ let p=(i+1)/(.49*h),a=center(p),u=p*U,y=H+i,z=d+10/p
+ rect(a-u*1.7,y,u*3.4,2,z%10<5?'#fff0ce':'#c44e37')
+ rect(a-u*1.58,y,u*3.16,2,z%20<10?'#414453':'#434655')
+ for(let n of [-1.5,-.5,.5,1.5])if(Math.abs(n)>1||z%12<6)rect(a+n*u,y,.028*u,2,Math.abs(n)>1?'#ffcc5a':'#eee')
+ }
+ function place(z,l,fn){let p=10/(10+z);ctx.save();ctx.translate(center(p)+l*U*p,H+h*.49*p);ctx.scale(U*p/100,U*p/100);fn();ctx.restore()}
+ for(let j=12;j>=0;j--){let z=23*j+23-d%23
+ for(let a of [-1,1])place(z,2*a,()=>{
+ rect(-4,-130,8,130,'#714d36')
+ if(to!==9)for(let i=-3;i<=3;i++){ctx.save();ctx.translate(0,-125);ctx.rotate(i*.57);ctx.fillStyle='#285743';ctx.beginPath();ctx.ellipse(0,-30,9,41,0,0,7);ctx.fill();ctx.restore()}
+ else rect(-10,-136,20,15,'#ffdd6c')
+ })}
+ place(125-d%130,2,()=>{rect(-3,-115,6,115,'#555');rect(-86,-166,172,58,'white');rect(-83,-163,166,52,'#087766');label(names[to]+' ↑',0,-128,29,'white')})
+ function vehicle(truck,me){
+ let b=truck?112:48
+ rect(-39,-6,78,9,'#222734');for(let a of [-32,20])rect(a,-25,12,25,'#151729')
+ rect(-36,-b,72,b-12,me?'#ff9a2e':truck?'#cf3239':'#e3dfcb')
+ rect(-33,-b+4,66,truck?70:15,'#19374b')
+ if(me)ctx.drawImage(paint,-33,-b+5,66,66)
+ else if(truck)label('البرق',0,-67,21,'white')
+ rect(-37,-17,74,6,'#c5c9cc')
+ for(let a of [-33,21])rect(a,-25,12,7,me&&brake?'#ffcccc':'#ff2025')
+ if(truck){rect(-34,-36,68,8,'#262633');for(let i=-30;i<=30;i+=10)rect(i,-34,5,4,'#fff17e')}
+ }
+ for(let c of [...cars,{z:rival,l:-1,r:true}].sort((a,b)=>b.z-a.z))if(c.z>d-2&&c.z<d+245)place(c.z-d,c.l,()=>vehicle(c.r,false))
+ place(0,x,()=>{ctx.rotate((lane-x)*.08);vehicle(true,true)})
+ if(!clock)label('اضغط باستمرار على البنزين',w/2,h*.49,Math.min(w/16,24),'#fff')
+}
+function loop(now){let t=Math.min(.05,(now-last)/1000);last=now;if(running&&!paused.open){tick(t);scene()}requestAnimationFrame(loop)}requestAnimationFrame(loop)
+</script></html>
