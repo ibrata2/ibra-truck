@@ -54,7 +54,6 @@ var road=[]
 var objects=[]
 var mats={}
 var result=""
-var sky_image
 var lightbar=[]
 var pad
 var surface
@@ -95,6 +94,31 @@ func sound_setup():
  engine.stream=audio
  engine.volume_db=-18
 
+var panoramas={}
+func get_sky(dark):
+ if panoramas.has(dark):return panoramas[dark]
+ var image=Image.create(512,256,false,Image.FORMAT_RGBAH)
+ var horizon=Color(.14,.19,.35) if dark else Color(1.3,.87,.53)
+ var peak=Color(.009,.012,.054) if dark else Color(.065,.24,.55)
+ var ground_color=Color(.019,.025,.041) if dark else Color(.31,.19,.105)
+ var sky_noise=FastNoiseLite.new()
+ sky_noise.seed=714
+ sky_noise.frequency=.018
+ var clouds=sky_noise.get_seamless_image(512,256)
+ for y in 256:
+  var v=y/128.0
+  var base=peak.lerp(horizon,pow(v,2.8)) if y<=128 else horizon.lerp(ground_color,minf(1,(v-1)*9))
+  for x in 512:
+   var d=Vector2(x-326,y-(76 if dark else 96)).length_squared()
+   var halo=exp(-d/224.)*.8+exp(-d/4.)*26
+   var cloud=smoothstep(.54,.76,clouds.get_pixel(x,y).r)*smoothstep(.0,.38,v)*(1.-smoothstep(.79,1.,v))
+   var c=base.lerp(Color(.19,.24,.34) if dark else Color(1.12,1.04,.94),cloud*.65)
+   var glow=Color(.11,.14,.22) if dark else Color(1,.81,.56)
+   image.set_pixel(x,y,Color(c.r+glow.r*halo,c.g+glow.g*halo,c.b+glow.b*halo))
+ image.generate_mipmaps()
+ panoramas[dark]=ImageTexture.create_from_image(image)
+ return panoramas[dark]
+
 func lighting():
  var node=WorldEnvironment.new()
  add_child(node)
@@ -102,14 +126,6 @@ func lighting():
  env.background_mode=Environment.BG_SKY
  env.sky=Sky.new()
  var mat=PanoramaSkyMaterial.new()
- sky_image=Image.create(512,256,false,Image.FORMAT_RGBAF)
- for y in 256:
-  for x in 512:
-   var top=Color("2766b2").lerp(Color("ffdab0"),pow(minf(1,y/128.0),2))
-   if y>128:top=Color("976a48")
-   var glare=exp(-Vector2(x-326,y-96).length_squared()/42.0)*13
-   sky_image.set_pixel(x,y,Color(top.r+glare,top.g+glare*.84,top.b+glare*.5))
- mat.panorama=ImageTexture.create_from_image(sky_image)
  env.sky.sky_material=mat
  env.tonemap_mode=Environment.TONE_MAPPER_ACES
  env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
@@ -120,7 +136,16 @@ func lighting():
 
 func apply_light():
  var dark=data.night or (mode==1 and chapter==6)
- env.background_energy_multiplier=.16 if dark else 1.0
+ env.sky.sky_material.panorama=get_sky(dark)
+ env.background_energy_multiplier=.62 if dark else 1.0
+ env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+ env.tonemap_exposure=1.24 if dark else .98
+ env.tonemap_white=5.5
+ sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+ sun.directional_shadow_blend_splits=true
+ sun.shadow_normal_bias=1.1
+ sun.shadow_blur=1.25
+ sun.light_angular_distance=.85 if not dark else 1.65
  sun.light_energy=.26 if dark else 1.45
  sun.light_color=Color("aaccff") if dark else Color("ffecd5")
  sun.shadow_enabled=data.high
@@ -329,6 +354,9 @@ func mat(key):
  if mats.has(key):return mats[key]
  var m=StandardMaterial3D.new()
  m.albedo_color=Color(key)
+ if key=="183341":
+  m.metallic=.57
+  m.roughness=.12
  if key=="a6bccc":
   m.metallic=.78
   m.roughness=.23
@@ -355,56 +383,136 @@ func box(parent,pos,size,key):
  b.size=size
  return mesh(parent,b,pos,key)
 
+const Coach=preload("res://profile.gd")
+func shell(parent,paint,rows):
+ return mesh(parent,Coach.loft(rows),Vector3.ZERO,paint)
+
+func rod(parent,a,b,r,key):
+ var cylinder=CylinderMesh.new()
+ cylinder.top_radius=r
+ cylinder.bottom_radius=r
+ cylinder.radial_segments=12
+ cylinder.height=a.distance_to(b)
+ var n=mesh(parent,cylinder,(a+b)*.5,key)
+ n.quaternion=Quaternion(Vector3.UP,(b-a).normalized())
+ return n
+
+func repeat_parts(parent,geometry,paint,transforms):
+ var mm=MultiMesh.new()
+ mm.transform_format=MultiMesh.TRANSFORM_3D
+ mm.mesh=geometry
+ mm.instance_count=transforms.size()
+ for i in transforms.size():mm.set_instance_transform(i,transforms[i])
+ var mi=MultiMeshInstance3D.new()
+ parent.add_child(mi)
+ mi.multimesh=mm
+ mi.material_override=mat(paint)
+
+func tyre(parent,side,z,big,mine):
+ var radius=.54 if big else .35
+ var pivot=Node3D.new()
+ parent.add_child(pivot)
+ pivot.position=Vector3(side*(1.09 if big else .84),radius,z)
+ pivot.rotation.z=-side*PI*.5
+ var rubber=TorusMesh.new()
+ rubber.outer_radius=radius
+ rubber.inner_radius=radius*.46
+ rubber.rings=32
+ rubber.ring_segments=12
+ mesh(pivot,rubber,Vector3.ZERO,"17191c").scale.y=1.22
+ var face=radius*.28
+ rod(pivot,Vector3(0,-face,0),Vector3(0,face,0),radius*.61,"a6bccc")
+ rod(pivot,Vector3(0,face,0),Vector3(0,face+.045,0),radius*.24,"556978")
+ var holes=[]
+ for j in 10:
+  var a=TAU*j/10
+  holes.append(Transform3D(Basis.IDENTITY,Vector3(cos(a)*radius*.42,face,sin(a)*radius*.42)))
+ var hole=CylinderMesh.new()
+ hole.top_radius=radius*.085
+ hole.bottom_radius=hole.top_radius
+ hole.height=.015
+ hole.radial_segments=8
+ repeat_parts(pivot,hole,"222328",holes)
+ if big:
+  var tread=[]
+  for j in 44:
+   var a=TAU*j/44
+   tread.append(Transform3D(Basis(Vector3.UP,-a),Vector3(cos(a)*radius,0,sin(a)*radius)))
+  var block=BoxMesh.new()
+  block.size=Vector3(.016,.185,.052)
+  repeat_parts(pivot,block,"212126",tread)
+ if mine:wheels.append(pivot)
+
 func vehicle(big,paint,mine=false):
  var root=Node3D.new()
  world.add_child(root)
- var chrome="a6bccc"
- var black="131923"
  var body=Node3D.new()
  root.add_child(body)
- if big:
-  box(root,Vector3(0,1.8,-4.8),Vector3(2.5,2.9,2.2),paint)
-  box(root,Vector3(0,2.3,-4.8),Vector3(2.54,.85,2.24),"1c3545")
-  box(root,Vector3(0,3.35,-4.8),Vector3(2.55,.27,2.28),chrome)
-  box(body,Vector3(0,2.45,0),Vector3(2.62,3.12,7.2),paint)
-  for j in 13:
-   for side in [-1,1]:
-    box(body,Vector3(side*1.32,2.45,j*.56-3.36),Vector3(.04,3,.05),chrome)
-  box(body,Vector3(0,2.45,3.62),Vector3(2.45,2.91,.08),"143347")
-  if mine:
-   var q=QuadMesh.new()
-   q.size=Vector2(2.25,2.25)
-   var art_node=mesh(body,q,Vector3(0,2.49,3.68),black)
-   var m=StandardMaterial3D.new()
-   m.albedo_texture=tex
-   m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-   m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-   art_node.material_override=m
-  for j in 9:
-   var lamp=box(body,Vector3(j*.29-1.16,3.95,3.69),Vector3(.16,.09,.08),"ffb835")
-   if mine:lightbar.append(lamp)
-  for y in [.84,1.16,3.79]:
-   box(body,Vector3(0,y,3.68),Vector3(2.69,.09,.13),chrome)
- else:
-  box(body,Vector3(0,.68,0),Vector3(1.9,.74,4.1),paint)
-  box(body,Vector3(0,1.27,0),Vector3(1.75,.6,2.43),"193247")
-  box(body,Vector3(0,1.59,0),Vector3(1.8,.09,2.52),paint)
+ var chrome="a6bccc"
+ var glass="183341"
+ var trim="20242a"
+ if not big:
+  shell(body,paint,[[.34,.81,-1.94,1.93,.32],[.51,.95,-2.17,2.11,.32],[.81,.98,-2.13,2.12,.38],[.96,.94,-1.9,2.02,.34],[1.04,.90,-1.27,1.75,.26]])
+  shell(body,glass,[[1.04,.89,-1.26,1.66,.24],[1.41,.74,-.59,1.04,.31],[1.49,.69,-.36,.86,.24]])
+  shell(body,paint,[[1.49,.70,-.39,.88,.22],[1.55,.58,-.25,.75,.24]])
+  for side in [-1,1]:
+   rod(body,Vector3(side*.88,1.02,.24),Vector3(side*.69,1.51,.21),.055,trim)
+   box(body,Vector3(side*.6,.82,2.11),Vector3(.48,.13,.045),"ff2727")
+   for z in [-1.36,1.36]:tyre(body,side,z,false,false)
+  box(body,Vector3(0,.66,2.13),Vector3(.51,.14,.04),"e3dfcb")
+  return root
+ # Sleeper cab, recessed glass and air deflector.
+ shell(root,paint,[[.55,1.15,-6.17,-3.69,.22],[.84,1.29,-6.35,-3.68,.26],[1.98,1.28,-6.34,-3.68,.29],[2.15,1.24,-6.28,-3.68,.29]])
+ shell(root,glass,[[2.15,1.24,-6.28,-3.69,.30],[3.06,1.18,-6.04,-3.7,.32]])
+ shell(root,paint,[[3.06,1.21,-6.11,-3.68,.26],[3.25,1.22,-6.16,-3.68,.28],[3.47,1.16,-5.93,-3.72,.32],[3.93,1.09,-4.89,-3.74,.26],[4.02,1,-4.51,-3.79,.22]])
+ box(root,Vector3(0,1.4,-6.36),Vector3(1.7,1.12,.04),trim)
+ for i in 7:box(root,Vector3(0,.93+i*.15,-6.4),Vector3(1.65,.036,.04),chrome)
+ shell(body,paint,[[1.17,1.27,-3.57,3.6,.07],[3.95,1.32,-3.57,3.6,.12],[4.06,1.28,-3.54,3.55,.14]])
+ box(body,Vector3(0,.96,0),Vector3(1.96,.37,7.14),trim)
+ var ribs=[]
  for side in [-1,1]:
-  box(body,Vector3(side*(1.02 if big else .7),.68,3.62 if big else 2.07),Vector3(.4,.18,.12),"ff2727")
-  for z in ([-5,1.6,2.8] if big else [-1.35,1.35]):
-   var c=CylinderMesh.new()
-   c.top_radius=.56 if big else .38
-   c.bottom_radius=c.top_radius
-   c.height=.39
-   c.radial_segments=16
-   var wheel=mesh(root if z==-5 else body,c,Vector3(side*(1.14 if big else .84),c.top_radius,z),black)
-   wheel.rotation.z=PI*.5
-   box(wheel,Vector3.ZERO,Vector3(.13,.43,.55),chrome)
-   if mine:wheels.append(wheel)
+  for j in 31:ribs.append(Transform3D(Basis.IDENTITY,Vector3(side*1.315,2.56,-3.34+j*.22)))
+  box(root,Vector3(side*1.17,2.65,-4.08),Vector3(.16,1.12,.81),paint)
+  rod(root,Vector3(side*1.13,3,-5.87),Vector3(side*1.55,2.92,-5.82),.042,chrome)
+  box(root,Vector3(side*1.55,2.6,-5.82),Vector3(.23,.66,.13),trim)
+  box(root,Vector3(side*1.55,2.6,-5.745),Vector3(.19,.59,.03),chrome)
+  box(root,Vector3(side*1.04,.99,-6.33),Vector3(.31,.21,.09),"fefddd")
+  rod(body,Vector3(side*.96,.7,-2.91),Vector3(side*.96,.7,-1.35),.32,chrome)
+  for z in [-5.1,-.85,1.65,2.83]:tyre(root if z<-4 else body,side,z,true,mine)
+  box(body,Vector3(side*.63,2.57,3.61),Vector3(1.24,2.68,.05),"183346")
+  rod(body,Vector3(side*1.04,1.28,3.72),Vector3(side*1.04,3.88,3.72),.034,chrome)
+  for y in [1.46,2.53,3.65]:
+   box(body,Vector3(side*1.18,y,3.72),Vector3(.28,.09,.1),chrome)
+  box(body,Vector3(side*.86,1.51,3.74),Vector3(.42,.06,.08),chrome)
+  box(body,Vector3(side*1.08,.57,3.46),Vector3(.43,.69,.063),trim)
+  box(body,Vector3(side*.97,.91,3.62),Vector3(.57,.27,.16),trim)
+  for j in 3:
+   rod(body,Vector3(side*(.8+j*.17),.93,3.69),Vector3(side*(.8+j*.17),.93,3.74),.069,"ff2727" if j!=2 else "ffb835")
+ var rib=BoxMesh.new()
+ rib.size=Vector3(.045,2.65,.036)
+ repeat_parts(body,rib,paint,ribs)
+ for y in [.54,1.17,3.96]:box(body,Vector3(0,y,3.67),Vector3(2.63,.095,.13),chrome)
+ var plate=Label3D.new()
+ body.add_child(plate)
+ plate.position=Vector3(0,.87,3.72)
+ plate.text="العراق  |  ١٢٨٤"
+ plate.font_size=36
+ plate.pixel_size=.004
+ for j in 9:
+  var lamp=box(body,Vector3(j*.29-1.16,3.96,3.75),Vector3(.16,.055,.035),"ffb835")
+  if mine:lightbar.append(lamp)
  if mine:
+  var q=QuadMesh.new()
+  q.size=Vector2(1.97,1.97)
+  var art_node=mesh(body,q,Vector3(0,2.62,3.66),trim)
+  var m=StandardMaterial3D.new()
+  m.albedo_texture=tex
+  m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  art_node.material_override=m
   var beam=SpotLight3D.new()
-  beam.position=Vector3(0,2,-6)
-  beam.rotation.x=-.18
+  beam.position=Vector3(0,1.4,-6.5)
+  beam.rotation.x=-.12
   beam.spot_range=42
   beam.spot_angle=34
   beam.light_energy=9
@@ -414,21 +522,38 @@ func vehicle(big,paint,mine=false):
 func terrain():
  var sand=PlaneMesh.new()
  sand.size=Vector2(370,480)
- sand.subdivide_width=120
- sand.subdivide_depth=170
+ sand.subdivide_width=180 if data.high else 90
+ sand.subdivide_depth=240 if data.high else 120
  var floor_node=mesh(world,sand,Vector3(0,-.18,-190),"c29559")
  var m=ShaderMaterial.new()
  m.shader=load("res://sand.gdshader")
  floor_node.material_override=m
  surface=m
+ var north=to in [1,2,3,4,5,6]
+ var south=to in [15,16,17,18]
  var n=FastNoiseLite.new()
- n.frequency=.09
- var noise=n.get_image(256,256)
+ n.seed=7949+int(to)*457+int(data.city)*31
+ n.frequency=.019 if north else .012
+ n.fractal_octaves=5
+ n.fractal_type=FastNoiseLite.FRACTAL_RIDGED if north else FastNoiseLite.FRACTAL_FBM
+ var heights=n.get_seamless_image(256,256)
+ n.frequency=.125
+ n.fractal_type=FastNoiseLite.FRACTAL_FBM
+ var noise=n.get_seamless_image(256,256)
  var normal=noise.duplicate()
- normal.bump_map_to_normal_map(2.2)
+ normal.bump_map_to_normal_map(1.7 if north else .96)
+ for im in [heights,noise,normal]:im.generate_mipmaps()
+ m.set_shader_parameter("height_map",ImageTexture.create_from_image(heights))
  m.set_shader_parameter("detail",ImageTexture.create_from_image(noise))
  m.set_shader_parameter("normals",ImageTexture.create_from_image(normal))
- m.set_shader_parameter("north",to>=1 and to<=6)
+ m.set_shader_parameter("fine",data.high)
+ m.set_shader_parameter("relief",70.0 if north else 4.0 if south else 20.0 if to==9 else 9.0)
+ m.set_shader_parameter("soil",Color("9a925c" if north else "b69a62" if south else "e9b477" if to==9 else "cfac7a"))
+ asphalt=ShaderMaterial.new()
+ asphalt.shader=load("res://asphalt.gdshader")
+ asphalt.set_shader_parameter("grain",m.get_shader_parameter("detail"))
+ asphalt.set_shader_parameter("rough_normal",m.get_shader_parameter("normals"))
+ floor_node.extra_cull_margin=80
  dust=GPUParticles3D.new()
  dust.amount=130 if data.high else 32
  dust.lifetime=.85
@@ -454,12 +579,61 @@ func terrain():
  effect.material=ShaderMaterial.new()
  effect.material.shader=load("res://speed.gdshader")
 
+var asphalt
+var crown
+func palm(p):
+ var bark=CylinderMesh.new()
+ bark.top_radius=.14
+ bark.bottom_radius=.28
+ bark.height=5.8
+ bark.radial_segments=10
+ mesh(p,bark,Vector3(0,2.9,0),"79432b")
+ if not crown:
+  var st=SurfaceTool.new()
+  st.begin(Mesh.PRIMITIVE_TRIANGLES)
+  for i in 13:
+   var direction=Vector3(cos(i*2.4),0,sin(i*2.4))
+   var side=direction.cross(Vector3.UP)
+   var rise=.9+(i%4)*.42
+   for j in 13:
+    var t=(j+1)/14.0
+    var center=direction*t*2.65+Vector3.UP*(rise*t-2*t*t)
+    for sign_x in [-1,1]:
+     var edge=center+direction*.36+side*sign_x*sin(PI*t)*.54-Vector3.UP*.22
+     st.add_vertex(center)
+     st.add_vertex(edge)
+     st.add_vertex(center+direction*.23)
+  st.generate_normals()
+  crown=st.commit()
+ mat("508541").cull_mode=BaseMaterial3D.CULL_DISABLED
+ mesh(p,crown,Vector3(0,5.7,0),"508541")
+
+func frontage(segment,side,high):
+ var center=side*24
+ box(segment,Vector3(center,high*.5,0),Vector3(10,high,12),"c19a72")
+ box(segment,Vector3(center,high,0),Vector3(10.45,.33,12.5),"e0c493")
+ var windows=[]
+ for level in range(2,high,3):
+  for j in 4:
+   windows.append(Transform3D(Basis.IDENTITY,Vector3(side*18.97,level,j*2.7-4.05)))
+ var pane=BoxMesh.new()
+ pane.size=Vector3(.09,1.56,1.3)
+ repeat_parts(segment,pane,"183341",windows)
+ var tank=CylinderMesh.new()
+ tank.height=1.8
+ tank.top_radius=.86
+ tank.bottom_radius=.9
+ mesh(segment,tank,Vector3(center,high+.95,2),"e0ded1")
+
 func scenery():
  for j in 52:
   var segment=Node3D.new()
   world.add_child(segment)
   road.append(segment)
-  box(segment,Vector3(0,-.07,0),Vector3(14,.14,8.55),"343944")
+  var strip=PlaneMesh.new()
+  strip.size=Vector2(14,8.53)
+  var pavement=mesh(segment,strip,Vector3.ZERO,"343944")
+  pavement.material_override=asphalt
   for a in [-1,1]:
    box(segment,Vector3(a*2,.016,0),Vector3(.14,.02,4),"ecead7")
    box(segment,Vector3(a*6.3,.016,0),Vector3(.14,.02,8.55),"efb943")
@@ -480,13 +654,10 @@ func scenery():
      box(p,Vector3(0,3,0),Vector3(.17,6,.17),"788797")
      box(p,Vector3(-a,6,0),Vector3(2.2,.16,.38),"fefddd")
     else:
-     box(p,Vector3(0,2.8,0),Vector3(.43,5.6,.43),"79432b")
-     for k in 7:
-      var frond=box(p,Vector3(0,5.6,0),Vector3(.58,.19,4.8),"508541")
-      frond.rotation=Vector3(.38,k*TAU/7,0)
+     palm(p)
     if j%2==0:
      var high=4+j%13
-     box(segment,Vector3(a*24,high*.5,0),Vector3(10,high,12),"c19a72")
+     frontage(segment,a,high)
 
 func start():
  for n in world.get_children():
@@ -601,18 +772,20 @@ func update_scene(dt):
  truck.get_child(0).position.x=tail-lateral
  truck.get_child(0).rotation.y=(tail-lateral)*.14
  truck.rotation.z=(lateral-lane*4)*.015
- for wheel in wheels:wheel.rotate_object_local(Vector3.UP,-speed*dt/.56)
+ for wheel in wheels:wheel.rotate_object_local(Vector3.UP,-signf(wheel.position.x)*speed*dt/.54)
  for i in lightbar.size():lightbar[i].visible=(int(time*9)+i)%4!=0
  enemy.position=Vector3(bend(rival)-base+rival_x,0,distance-rival)
  enemy.rotation.z=(rival_x-rival_lane*4)*.018
  dust.position=Vector3(tail,.32,3.6)
  dust.amount_ratio=.27+.73*slip
  dust.emitting=speed>9 and (to==9 or abs(lateral-tail)>.36)
+ asphalt.set_shader_parameter("meters",distance)
  surface.set_shader_parameter("meters",distance)
+ surface.set_shader_parameter("road_x",base)
  effect.visible=data.high and speed>32
  if effect.visible:effect.material.set_shader_parameter("speed",clampf((speed-32)/20,0,1))
  cam.fov=64+speed*.27
- cam.position=[Vector3(lateral*.6,6.5,13),Vector3(lateral*.42,10,18),Vector3(lateral,2.5,-6.1)][int(data.cam)]
+ cam.position=[Vector3(lateral*.6,6.5,13),Vector3(lateral*.65+5.7,5.4,11),Vector3(lateral,2.5,-6.55)][int(data.cam)]
  cam.look_at(Vector3(bend(distance+26)-base+lateral*.64,1,-23))
  engine.pitch_scale=.68+speed*.037
  hud.text="%s   •   %d كم/س   •   الحمولة %d%%   •   "%[CITIES[to],speed*3.6,integrity]+(("%d م"%distance) if mode==2 else ("%d م   •   "%maxi(0,goal-int(distance))+("الأول" if distance>rival else "الثاني")))
