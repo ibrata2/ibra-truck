@@ -12,11 +12,14 @@ if os.path.isdir(DST):
 for d in DIRS:
     for root, _, files in os.walk(os.path.join(SRC, d)):
         for f in files:
-            if f.endswith(".import") or f.endswith(".uid"):
+            if f.endswith(".import") or f.endswith(".uid") or ("cars" in root and f.endswith((".jpg", ".png"))):
                 continue
             src = os.path.join(root, f)
             rel = os.path.relpath(src, SRC)
             dst = os.path.join(DST, rel)
+            # تصاميم السيارات الموجودة أصلاً بمجلد IBRA DRIVE ما ننسخها مرتين
+            if rel.startswith(os.path.join("models", "cars")) and os.path.exists(os.path.join(sys.argv[1], "models", f)):
+                continue
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if f.endswith((".gd", ".gdshader", ".gdshaderinc")):
                 s = open(src, encoding="utf-8").read()
