@@ -1,13 +1,70 @@
-name: IBRA Truck
+name: Build IBRA Truck
 on:
   workflow_dispatch:
   push:
-    paths: ['native/**']
+    branches: [main]
+    paths: ['native/**', '.github/workflows/game.yml']
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  export:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [Windows, Android, iOS]
+    runs-on: ${{ matrix.target == 'iOS' && 'macos-15' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
-      - run: test -f native/project.godot
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.5.1
+          use-dotnet: false
+          include-templates: true
+      - name: Import
+        run: |
+          mkdir out
+          godot --headless --path native --import
+      - if: matrix.target == 'Windows'
+        run: |
+          godot --headless --path native --export-release Windows "$PWD/out/IBRA-Truck.exe"
+          test -s out/IBRA-Truck.exe
+      - if: matrix.target == 'Android'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p ~/.android ~/.config/godot
+          keytool -genkeypair -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -validity 10000
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.5.tres
+          godot --headless --path native --export-debug Android "$PWD/out/IBRA-Truck-test.apk"
+          test -s out/IBRA-Truck-test.apk
+      - if: matrix.target == 'iOS'
+        run: |
+          mkdir ios
+          godot --headless --path native --export-release iOS "$PWD/ios/Truck.ipa"
+          cd ios
+          test -d Truck.xcodeproj
+          zip -qr ../out/Truck-Xcode.zip .
+          xcodebuild -project Truck.xcodeproj -scheme Truck -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qr ../out/IBRA-Truck-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+  release:
+    if: always() && github.ref == 'refs/heads/main'
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "test-${{ github.run_number }}" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "دروب العراق • ${{ github.run_number }}" --notes "نسخة اختبار. أندرويد بتوقيع تجريبي. آيفون يحتاج توقيع Apple. الملفات المتوفرة حسب نجاح البناء لكل منصة."
