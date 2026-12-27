@@ -32,6 +32,12 @@ var lateral=0.0
 var tail=0.0
 var integrity=100
 var rival=0.0
+var rival_lane=-1
+var rival_x=-4.0
+var rival_v=0.0
+var cooldown=0.0
+var stick=0
+var slip=0.0
 var time=0.0
 var cars=[]
 var held={}
@@ -221,7 +227,7 @@ func home():
  label("من "+CITIES[data.city]+" إلى "+CITIES[to],705,230,556,56,32)
  label(("المرحلة %d • "%[data.story+1]+ARC[chapter]) if mode==1 else ("قيادة بلا نهاية" if mode==2 else "عقد توصيل"),710,288,545,46,25,"79eaca")
  label((cargo+"   •   "+str(goal)+" م   •   "+str(pay)+" د.ع") if mode!=2 else "بدون منافس أو ضرر",710,339,545,48)
- label(TALK[chapter] if mode==1 else "ثبّت البنزين وبدّل المسار بالأسهم",700,395,570,45,19)
+ label(("تحدي الفصل • اسبق البرق حتى تتأهل" if (int(data.story)+1)%10==0 else TALK[chapter]) if mode==1 else "ثبّت البنزين وبدّل المسار بالأسهم",700,395,570,45,19)
  button("انطلق",718,460,528,70,start,true,30)
  button("الكراج",718,545,254,58,garage)
  button("الإعدادات",985,545,261,58,settings)
@@ -504,7 +510,13 @@ func start():
  lateral=0
  tail=0
  rival=15
+ rival_lane=-1
+ rival_x=-4
+ rival_v=0
+ cooldown=0
+ slip=0
  time=0
+ engine.stream_paused=false
  driving=true
  paused=false
  if data.sound:engine.play()
@@ -591,8 +603,10 @@ func update_scene(dt):
  truck.rotation.z=(lateral-lane*4)*.015
  for wheel in wheels:wheel.rotate_object_local(Vector3.UP,-speed*dt/.56)
  for i in lightbar.size():lightbar[i].visible=(int(time*9)+i)%4!=0
- enemy.position=Vector3(bend(rival)-base-4,0,distance-rival)
+ enemy.position=Vector3(bend(rival)-base+rival_x,0,distance-rival)
+ enemy.rotation.z=(rival_x-rival_lane*4)*.018
  dust.position=Vector3(tail,.32,3.6)
+ dust.amount_ratio=.27+.73*slip
  dust.emitting=speed>9 and (to==9 or abs(lateral-tail)>.36)
  surface.set_shader_parameter("meters",distance)
  effect.visible=data.high and speed>32
@@ -607,6 +621,10 @@ func update_scene(dt):
 
 func _physics_process(dt):
  if not driving or paused:return
+ var axis=Input.get_joy_axis(0,JOY_AXIS_LEFT_X)
+ var next_stick=signi(roundi(axis))
+ if next_stick!=0 and next_stick!=stick:shift(next_stick)
+ stick=next_stick
  var gas=held.values().has(3) or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT)>.3
  var braking=held.values().has(2) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_SPACE) or Input.get_joy_axis(0,JOY_AXIS_TRIGGER_LEFT)>.3
  step(dt,gas,braking)
@@ -614,13 +632,15 @@ func _physics_process(dt):
 
 func step(dt,gas,braking):
  var weight=1.2 if cargo in ["حديد","مكائن"] else 1.0
- speed=clampf(speed+dt*(-20/weight if braking else (7+data.level)/weight if gas else -4),0,42+data.level*2)
+ var sandy=to==9 and abs(lateral)>2.9 and sin(distance*.051)>.15
+ slip=move_toward(slip,1.0 if sandy else 0.0,dt*2.6)
+ speed=clampf(speed+dt*(-20/weight if braking else (7+data.level)/weight if gas else -4)-slip*dt*5,0,42+data.level*2)
  if gas or time>0:
   time+=dt
-  rival+=minf(29+chapter*.8,time*6)*dt
+  if mode!=2:drive_rival(dt)
  else:return
  distance+=speed*dt
- lateral=move_toward(lateral,lane*4,dt*(6.4-speed*.022)/weight)
+ lateral=move_toward(lateral,lane*4,dt*(6.4-speed*.022-slip*1.3)/weight)
  tail=lerpf(tail,lateral,minf(1,dt*6))
  for c in cars:
   c.z+=c.v*dt
@@ -649,3 +669,25 @@ func step(dt,gas,braking):
   if data.story==100 and mode==1:result="مبروك! ختمت القصة وصرت مدير الشركة"
   save()
   home()
+
+func drive_rival(dt):
+ cooldown=maxf(0,cooldown-dt)
+ var target=29.0+(chapter*.8 if mode==1 else 2.0)
+ var gaps=[120.0,120.0,120.0]
+ var limits=[target,target,target]
+ for c in cars:
+  var gap=c.z-rival
+  if gap>=-12 and gap<gaps[c.lane+1]:
+   gaps[c.lane+1]=maxf(0,gap)
+   limits[c.lane+1]=c.v
+ var index=rival_lane+1
+ if gaps[index]<38 and cooldown<=0:
+  for other in [index-1,index+1]:
+   if other>=0 and other<3 and gaps[other]>gaps[index]+14 and gaps[other]>20:
+    rival_lane=other-1
+    cooldown=1.3
+    break
+ if gaps[index]<21:target=limits[index]*.93
+ rival_x=move_toward(rival_x,rival_lane*4,dt*5)
+ rival_v=move_toward(rival_v,target,dt*(15 if target<rival_v else 6))
+ rival+=rival_v*dt

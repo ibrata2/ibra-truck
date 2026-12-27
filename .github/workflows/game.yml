@@ -26,6 +26,10 @@ jobs:
           godot --headless --path native --import
       - if: matrix.target == 'Windows'
         run: |
+          XDG_DATA_HOME=$(mktemp -d) timeout 90 godot --headless --path native --script "$PWD/tests/drive.gd" | tee test.log
+          grep -q "FREE " test.log
+      - if: matrix.target == 'Windows'
+        run: |
           godot --headless --path native --export-release Windows "$PWD/out/IBRA-Truck.exe"
           test -s out/IBRA-Truck.exe
       - if: matrix.target == 'Android'
