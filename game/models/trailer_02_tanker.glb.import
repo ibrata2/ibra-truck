@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ddg5x8ouig24o"
-path="res://.godot/imported/trailer_01_box.glb-8b2874cb2fbca982febddccff2306ddc.scn"
+uid="uid://eq4es3m1e8yl"
+path="res://.godot/imported/trailer_02_tanker.glb-af6c09af79f05a0222edb8d3fb05a2ab.scn"
 
 [deps]
 
-source_file="res://models/trailer_01_box.glb"
-dest_files=["res://.godot/imported/trailer_01_box.glb-8b2874cb2fbca982febddccff2306ddc.scn"]
+source_file="res://models/trailer_02_tanker.glb"
+dest_files=["res://.godot/imported/trailer_02_tanker.glb-af6c09af79f05a0222edb8d3fb05a2ab.scn"]
 
 [params]
 
