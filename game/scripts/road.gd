@@ -9,7 +9,8 @@ const LANE_W := 3.6
 const MEDIAN := 1.4          # نص عرض الجزرة الوسطية + المسافة للخط الأصفر
 const LANES := 3
 const SHOULDER := 2.6
-const RAMP_W := 4.6
+const RAMP_W := 8.4            # كل مخرج بمسارين (حتى ما يسدّ واحد على الثاني)
+const RAMP_LANE := 4.2
 
 var length := 0.0
 var s0 := -300.0             # الطريق يبدي قبل نقطة البداية
@@ -219,7 +220,7 @@ func add_ramp(id: String, kind: String, s_start: float, s_end: float, gap: float
 
 ## نص مسار المخرج: يبدي ملاصق للمسار الأيمن (مسار تباطؤ) وبعدين ينفصل بانسيابية
 func ramp_d(r: Dictionary, s: float) -> float:
-	var base := edge_right() + LANE_W * 0.5 + 0.4
+	var base := edge_right() + RAMP_W * 0.5 + 0.4
 	var g := 0.0
 	if not r.rejoin and s > r.s_end:
 		s = r.s_end

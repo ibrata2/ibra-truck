@@ -20,6 +20,12 @@ var block_cd := 0.0
 var cp_wait := 0.0
 var cp_done := false
 var honk := false
+# المنافس مثلك: يحتاج بانزين وراحة وأكل
+var bays: Dictionary = {}
+var fatigue := 0.2
+var stop_t := 0.0
+var service := ""
+var status := ""
 var rng := RandomNumberGenerator.new()
 
 
@@ -30,9 +36,81 @@ func _init(s: TruckSim, persona_id: String) -> void:
 	rng.seed = hash(persona_id)
 
 
+func _plan_stop() -> void:
+	if not sim.ramp.is_empty() or sim.ramp_armed != "":
+		return
+	var need := ""
+	if sim.fuel < 0.26:
+		need = "fuel"
+	elif fatigue > 0.62:
+		need = "rest"
+	if need == "":
+		return
+	for r in sim.road.ramps:
+		if r.kind != need:
+			continue
+		var to: float = r.s_start + 40.0 - sim.s
+		if to > 80.0 and to < 650.0:
+			if sim.lane < Road.LANES - 1:
+				sim.request_lane(1)
+			else:
+				sim.ramp_armed = r.id
+			return
+
+
+## داخل المخرج: يوكف بالمحطة، يعبّي أو يستريح، ويرجع للطريق
+func _ramp_drive(dt: float) -> bool:
+	if sim.ramp.is_empty() or not bays.has(sim.ramp.id):
+		return false
+	var bay: Array = bays[sim.ramp.id]
+	var mid: float = (bay[0] + bay[1]) * 0.5
+	var to_bay: float = mid - sim.s
+	if service == "done" or to_bay < -15.0:
+		sim.in_gas = 0.8
+		sim.in_brake = 0.0
+		return true
+	if to_bay > 0.0:
+		var vd := sqrt(maxf(to_bay, 0.0) * 2.0 * 1.3)
+		sim.in_gas = 0.5 if sim.v < minf(vd, 12.0) - 0.5 else 0.0
+		sim.in_brake = clampf((sim.v - vd) / 4.0, 0.0, 1.0)
+	else:
+		sim.in_gas = 0.0
+		sim.in_brake = 1.0
+	if absf(sim.v) < 0.3 and absf(to_bay) < 14.0:
+		stop_t += dt
+		if service == "":
+			service = sim.ramp.kind
+		var need_t := 9.0 if service == "fuel" else 14.0
+		if stop_t > need_t:
+			if service == "fuel":
+				sim.fuel = 1.0
+			else:
+				fatigue = 0.0
+				sim.boost = 1.0
+			service = "done"
+			stop_t = 0.0
+			status = "المنافس طلع من المحطة ورجع للطريق!"
+	return true
+
+
 func update(dt: float, player: TruckSim, traffic: Traffic, checkpoint_s: float, trucks: Array) -> void:
 	honk = false
 	think_t -= dt
+	fatigue = minf(fatigue + dt / 700.0, 1.0)
+	sim.fatigue = fatigue
+	if sim.ramp.is_empty() and service == "done":
+		service = ""
+	_plan_stop()
+	if _ramp_drive(dt):
+		return
+	# بدون بانزين يوكف بمكانه
+	if sim.fuel <= 0.0:
+		sim.in_gas = 0.0
+		sim.in_brake = 0.3
+		if status == "" and sim.v < 0.5 and stop_t == 0.0:
+			status = "المنافس خلص بانزينه ووكف!"
+			stop_t = 1.0
+		return
 	block_cd = maxf(block_cd - dt, 0.0)
 	mistake_t = maxf(mistake_t - dt, 0.0)
 	# السرعة المطلوبة: أقل بالمنعطفات حسب الانحناء القادم (نفس حد الانزلاق مال اللاعب)
@@ -74,7 +152,7 @@ func update(dt: float, player: TruckSim, traffic: Traffic, checkpoint_s: float, 
 			gas = 0.0
 			brake = maxf(brake, clampf(closing / 5.0 + (safe - gap) / safe * 0.6, 0.0, 1.0))
 	# غلطة بشرية: تأخير بالفرامل أو رفع رجله لحظة
-	if mistake_t <= 0.0 and rng.randf() < persona.mistake * dt:
+	if mistake_t <= 0.0 and rng.randf() < persona.mistake * (1.0 + maxf(fatigue - 0.6, 0.0) * 6.0) * dt:
 		mistake_t = rng.randf_range(0.6, 1.6)
 	if mistake_t > 0.0:
 		gas *= 0.3
@@ -86,6 +164,8 @@ func update(dt: float, player: TruckSim, traffic: Traffic, checkpoint_s: float, 
 		return
 	think_t = rng.randf_range(0.35, 0.8)
 	if checkpoint_s > 0.0 and absf(checkpoint_s - sim.s) < 260.0:
+		return
+	if not sim.ramp.is_empty() or sim.ramp_armed != "":
 		return
 	# تجاوز: إذا اللي قدامه أبطأ ينتقل لمسار فاضي
 	if gap < safe + 30.0 and lv < v_des - 2.5:

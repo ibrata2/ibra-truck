@@ -143,7 +143,7 @@ func fuel_station(id: String, s_a: float, name: String) -> Dictionary:
 	# التبليط وجزر المضخات
 	_paved(mid - 70.0, mid + 70.0, dr - 12.0, dr + 26.0)
 	var can := Node3D.new()
-	_place(can, mid, dr + 2.0)
+	_place(can, mid, dr)
 	# المظلة على أعمدة مع إضاءة قوية
 	var white := Models.mat(Color(0.95, 0.95, 0.95), 0.2, 0.4)
 	var green := Models.mat(Color(0.05, 0.5, 0.25), 0.2, 0.4)
@@ -155,7 +155,7 @@ func fuel_station(id: String, s_a: float, name: String) -> Dictionary:
 	for z in [-12.0, -4.0, 4.0, 12.0]:
 		Models.box(can, Vector3(14.0, 0.05, 1.2), Vector3(0, 6.7, z), Models.mat(Color(1, 1, 0.95), 0, 0.2, 2.2))
 	# جزر المضخات برصيف عالي
-	for x in [-5.0, 9.0]:
+	for x in [-6.9, 6.9]:
 		var isl := Models.box(can, Vector3(1.6, 0.22, 22.0), Vector3(x, 0.11, 0), Models.mat(Color(0.75, 0.72, 0.66), 0, 0.8))
 		isl.name = "island"
 		for z in [-7.0, 0.0, 7.0]:
@@ -168,9 +168,9 @@ func fuel_station(id: String, s_a: float, name: String) -> Dictionary:
 			Models.box(pump, Vector3(0.6, 0.35, 0.02), Vector3(0, 1.25, 0.37), Models.mat(Color(0.1, 0.9, 0.4), 0, 0.3, 1.0))
 			Models.cyl(pump, 0.03, 1.1, Vector3(-0.5, 0.9, 0), Models.mat(Color(0.05, 0.05, 0.05)), Vector3(0, 0, 0.2), 6)
 	# خطوط التوقف ومربع التعبئة
-	_stripe(mid - 2.0, dr, 0.4, 3.6, Color(1, 1, 1), 0.0)
-	_stripe(f.bay[0], dr, 0.3, 4.2, Color(1, 0.85, 0.1))
-	_stripe(f.bay[1], dr, 0.3, 4.2, Color(1, 0.85, 0.1))
+	_stripe(mid - 2.0, dr, 0.4, Road.RAMP_W, Color(1, 1, 1), 0.0)
+	_stripe(f.bay[0], dr, 0.3, Road.RAMP_W, Color(1, 0.85, 0.1))
+	_stripe(f.bay[1], dr, 0.3, Road.RAMP_W, Color(1, 0.85, 0.1))
 	# المحل والحمامات
 	var shop := Node3D.new()
 	_place(shop, mid + 30.0, dr + 20.0, PI / 2)
@@ -188,11 +188,11 @@ func fuel_station(id: String, s_a: float, name: String) -> Dictionary:
 	var l2 := Models.label(tw, "ديزل 400\nبنزين 650", Vector3(0, 9.1, 0.27), 80, Color(1, 0.9, 0.3), Vector3.ZERO, 0.012)
 	l2.shaded = false
 	# عامل المحطة + سيارات زبائن
-	f.attendant = _person("attendant", mid - 6.0, dr + 4.5, -PI / 2, "idle")
+	f.attendant = _person("attendant", mid - 6.0, dr + 5.9, -PI / 2, "idle")
 	_person("driver", mid + 26.0, dr + 13.0, PI, "idle")
 	for i in 3:
 		var c := Models.car(["sedan", "taxi", "pickup"][i], [Color(0.75, 0.75, 0.78), Color.WHITE, Color(0.85, 0.85, 0.82)][i])
-		_place(c.root, mid - 8.0 + i * 8.0, dr + 9.0 + (i % 2) * 0.5)
+		_place(c.root, mid - 8.0 + i * 8.0, dr + 12.0 + (i % 2) * 0.5)
 	for s in [mid - 55.0, mid + 55.0]:
 		_lamp(s, dr + 6.0)
 	_lamp(mid + 20.0, dr + 24.0)
@@ -227,8 +227,8 @@ func rest_stop(id: String, s_a: float) -> Dictionary:
 	for i in 9:
 		var ss := mid - 90.0 + i * 20.0
 		_stripe(ss, dr + 16.0, 18.0, 0.15, Color(1, 1, 1), 0.45)
-	_stripe(f.bay[0], dr, 0.3, 4.2, Color(1, 0.85, 0.1))
-	_stripe(f.bay[1], dr, 0.3, 4.2, Color(1, 0.85, 0.1))
+	_stripe(f.bay[0], dr, 0.3, Road.RAMP_W, Color(1, 0.85, 0.1))
+	_stripe(f.bay[1], dr, 0.3, Road.RAMP_W, Color(1, 0.85, 0.1))
 	# تريلات واقفة
 	for i in 3:
 		var t := Models.tractor([Color(0.1, 0.25, 0.6), Color(0.85, 0.85, 0.85), Color(0.15, 0.4, 0.2)][i])

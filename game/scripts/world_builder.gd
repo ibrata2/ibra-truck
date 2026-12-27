@@ -110,10 +110,19 @@ func _road_strip(parent: Node3D, s_a: float, s_b: float) -> void:
 	parent.add_child(mi)
 
 
-## حاجز كونكريتي (نيو جيرسي) بنص الجزرة
+## حاجز كونكريتي (نيو جيرسي) بنص الجزرة + أعمدة إنارة بذراعين كل 50 م
 func _median(parent: Node3D, s_a: float, s_b: float) -> void:
 	var prof := [Vector2(-0.32, 0.0), Vector2(-0.22, 0.25), Vector2(-0.09, 0.82), Vector2(0.09, 0.82), Vector2(0.22, 0.25), Vector2(0.32, 0.0)]
 	_extrude(parent, prof, s_a, s_b, 0.0, Models.mat(Color(0.62, 0.61, 0.58), 0.0, 0.85), true)
+	var poles: Array = []
+	var s := ceilf(s_a / 50.0) * 50.0
+	while s < s_b:
+		var p := road.point(s, 0.0)
+		p.y = road.center(s).y
+		poles.append(Transform3D(Basis(Vector3.UP, road.heading(s)), p))
+		s += 50.0
+	_mm(parent, lamp_pole_mesh(), poles, true)
+	_mm(parent, lamp_head_mesh(), poles, false)
 
 
 func _extrude(parent: Node3D, prof: Array, s_a: float, s_b: float, d0, m: Material, shadow := false, ramp: Dictionary = {}) -> MeshInstance3D:
@@ -190,8 +199,8 @@ func _ramp_strip(r: Dictionary) -> void:
 	var sa := -1.0
 	var ss: float = r.s_start
 	while ss <= r.s_end:
-		var sep := road.ramp_d(r, ss) - Road.edge_right() - Road.LANE_W * 0.5
-		var ok := sep > 7.0
+		var sep := road.ramp_d(r, ss) - Road.edge_right() - Road.RAMP_W * 0.5
+		var ok := sep > 3.0
 		if ok and sa < 0.0:
 			sa = ss
 		if (not ok or ss + Road.STEP > r.s_end) and sa >= 0.0:
@@ -378,6 +387,50 @@ static func house_mesh() -> Mesh:
 	_house = st.commit()
 	_house.surface_set_material(0, m)
 	return _house
+
+
+static var _lpole: Mesh
+static var _lhead: Mesh
+static var lamp_head_mat: StandardMaterial3D
+
+
+static func lamp_pole_mesh() -> Mesh:
+	if _lpole:
+		return _lpole
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var g := Color(0.55, 0.56, 0.58)
+	_cube(st, Vector3(0, 5.8, 0), Vector3(0.24, 11.6, 0.24), g)
+	for sx in [-1.0, 1.0]:
+		_cube(st, Vector3(sx * 2.7, 11.4, 0), Vector3(5.4, 0.14, 0.14), g)
+		_cube(st, Vector3(sx * 5.3, 11.25, 0), Vector3(0.9, 0.22, 0.45), Color(0.3, 0.3, 0.32))
+	st.generate_normals()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.metallic = 0.5
+	m.roughness = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_lpole = st.commit()
+	_lpole.surface_set_material(0, m)
+	return _lpole
+
+
+static func lamp_head_mesh() -> Mesh:
+	if _lhead:
+		return _lhead
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sx in [-1.0, 1.0]:
+		_cube(st, Vector3(sx * 5.3, 11.12, 0), Vector3(0.75, 0.05, 0.35), Color.WHITE)
+	lamp_head_mat = StandardMaterial3D.new()
+	lamp_head_mat.albedo_color = Color(1.0, 0.85, 0.6)
+	lamp_head_mat.emission_enabled = true
+	lamp_head_mat.emission = Color(1.0, 0.82, 0.55)
+	lamp_head_mat.emission_energy_multiplier = 0.0
+	lamp_head_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_lhead = st.commit()
+	_lhead.surface_set_material(0, lamp_head_mat)
+	return _lhead
 
 
 static var _rocks: Array = []

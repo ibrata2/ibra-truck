@@ -42,7 +42,7 @@ func _layout() -> void:
 
 
 func _add(id: String, action: String, pos: Vector2, sz: Vector2, label: String, hold: bool) -> void:
-	buttons.append({"id": id, "action": action, "pos": pos, "size": sz, "label": label, "hold": hold})
+	buttons.append({"id": id, "action": Game.act(action), "pos": pos, "size": sz, "label": label, "hold": hold})
 
 
 func _rect(b: Dictionary) -> Rect2:

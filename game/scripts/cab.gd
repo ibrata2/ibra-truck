@@ -41,18 +41,18 @@ func _init(body: Node3D) -> void:
 	Models.box(root, Vector3(2.3, 0.14, 0.14), Vector3(0, 3.3, -5.25), dark)
 	Models.box(root, Vector3(2.3, 0.2, 0.12), Vector3(0, 2.22, -5.27), dark)
 	# الطبلون
-	Models.box(root, Vector3(2.3, 0.5, 0.55), Vector3(0, 2.0, -5.0), dark)
-	Models.box(root, Vector3(0.9, 0.38, 0.06), Vector3(-0.55, 2.2, -4.73), Models.mat(Color(0.05, 0.05, 0.06), 0.2, 0.4), Vector3(-0.35, 0, 0))
-	needle_speed = _gauge(Vector3(-0.75, 2.2, -4.7), Color(0.9, 0.95, 1.0))
-	needle_rpm = _gauge(Vector3(-0.35, 2.2, -4.7), Color(1.0, 0.85, 0.4))
-	needle_fuel = _gauge(Vector3(-0.98, 2.08, -4.72), Color(0.4, 1.0, 0.5), 0.05)
-	needle_air = _gauge(Vector3(-0.12, 2.08, -4.72), Color(0.5, 0.8, 1.0), 0.05)
-	gear_label = Models.label(root, "1", Vector3(-0.55, 2.08, -4.72), 48, Color(1, 0.7, 0.2), Vector3(-0.35, 0, 0), 0.002)
+	Models.box(root, Vector3(2.3, 0.5, 0.55), Vector3(0, 1.82, -5.0), dark)
+	Models.box(root, Vector3(0.9, 0.36, 0.06), Vector3(-0.55, 2.12, -4.8), Models.mat(Color(0.05, 0.05, 0.06), 0.2, 0.4), Vector3(-0.35, 0, 0))
+	needle_speed = _gauge(Vector3(-0.75, 2.14, -4.76), Color(0.9, 0.95, 1.0))
+	needle_rpm = _gauge(Vector3(-0.35, 2.14, -4.76), Color(1.0, 0.85, 0.4))
+	needle_fuel = _gauge(Vector3(-0.98, 2.02, -4.78), Color(0.4, 1.0, 0.5), 0.05)
+	needle_air = _gauge(Vector3(-0.12, 2.02, -4.78), Color(0.5, 0.8, 1.0), 0.05)
+	gear_label = Models.label(root, "1", Vector3(-0.55, 2.02, -4.76), 48, Color(1, 0.7, 0.2), Vector3(-0.35, 0, 0), 0.002)
 	gear_label.shaded = false
 	# المقود (يدور مع الاستدارة)
 	var col := Node3D.new()
-	col.position = Vector3(-0.55, 2.05, -4.55)
-	col.rotation.x = -0.95
+	col.position = Vector3(-0.55, 2.28, -4.82)
+	col.rotation.x = -1.05
 	root.add_child(col)
 	wheel = Node3D.new()
 	col.add_child(wheel)
@@ -85,15 +85,16 @@ func _init(body: Node3D) -> void:
 	# المسبحة على المراية الوسطية
 	var mirror := Models.box(root, Vector3(0.3, 0.09, 0.03), Vector3(0, 3.15, -5.1), Models.chrome())
 	beads = Node3D.new()
-	beads.position = Vector3(0, 3.1, -5.1)
+	beads.position = Vector3(0.1, 3.12, -5.12)
 	root.add_child(beads)
-	for i in 9:
-		Models.sphere(beads, 0.016, Vector3(0, -0.04 - i * 0.032, 0), Models.mat(Color(0.25, 0.1, 0.05), 0.2, 0.4), 6)
-	Models.cyl(beads, 0.012, 0.06, Vector3(0, -0.34, 0), Models.mat(Color(0.95, 0.85, 0.3), 0.8, 0.3), Vector3.ZERO, 6)
+	for i in 7:
+		Models.sphere(beads, 0.009, Vector3(0, -0.03 - i * 0.02, 0), Models.mat(Color(0.25, 0.1, 0.05), 0.2, 0.4), 6)
+	Models.cyl(beads, 0.008, 0.04, Vector3(0, -0.19, 0), Models.mat(Color(0.95, 0.85, 0.3), 0.8, 0.3), Vector3.ZERO, 6)
 	# الماسحات
 	for x in [-0.6, 0.35]:
 		var pv := Node3D.new()
 		pv.position = Vector3(x, 2.28, -5.36)
+		pv.rotation.z = -1.45
 		root.add_child(pv)
 		Models.box(pv, Vector3(0.02, 0.8, 0.02), Vector3(0, 0.4, 0), dark)
 		wipers.append(pv)
@@ -174,7 +175,7 @@ func update(dt: float, sim: TruckSim, xf: Transform3D, rain: float) -> void:
 		wipe_t += dt * 2.4
 		var w := (sin(wipe_t) * 0.5 + 0.5) * 1.6
 		for i in wipers.size():
-			(wipers[i] as Node3D).rotation.z = -w + 0.15
+			(wipers[i] as Node3D).rotation.z = -1.45 + w
 	# المرايا (كل فريمين حتى ما يثكل)
 	for m in mirrors:
 		var c: Camera3D = m.cam

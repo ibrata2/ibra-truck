@@ -18,6 +18,7 @@ func _ready() -> void:
 	var cl := CanvasLayer.new()
 	add_child(cl)
 	ui = Control.new()
+	ui.theme = Game.theme
 	ui.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cl.add_child(ui)
@@ -205,7 +206,9 @@ func show_main() -> void:
 	_btn("قيادة حرة (بدون منافس ولا وقت)", func(): _start(Contracts.make_trip("dates", "", "afternoon", "clear", "free")), Color(0.1, 0.32, 0.22))
 	_btn("الإعدادات", func(): show_settings())
 	_btn("حول اللعبة", func(): show_about())
-	if not Game.is_mobile():
+	if Game.embedded:
+		_btn("رجوع إلى IBRA DRIVE", func(): Game.exit_to_host(), Color(0.25, 0.08, 0.06))
+	elif not Game.is_mobile():
 		_btn("خروج", func(): get_tree().quit(), Color(0.25, 0.08, 0.06))
 	_space(14)
 	_text("برمجة وتطوير ابراهيم الخزرجي  •  v" + Game.VERSION, 14, Color(0.6, 0.63, 0.68))

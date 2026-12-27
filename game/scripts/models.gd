@@ -227,6 +227,7 @@ static func tractor(paint: Color, style := 0) -> Dictionary:
 		var fitted := fit_glb(g, cfg.get("len", 6.4), cfg.get("front", -5.4), cfg.get("flip", false))
 		body.add_child(fitted)
 		res.glb = true
+		res.glb_node = fitted
 	else:
 		# الشاصي
 		box(body, Vector3(0.9, 0.3, 6.6), Vector3(0, 0.95, -1.9), frame_m)
@@ -301,7 +302,10 @@ static func tractor(paint: Color, style := 0) -> Dictionary:
 			rw.position = Vector3(sx * 0.92, fw_r, z)
 			root.add_child(rw)
 			res.wheels.append(rw)
-	merge(body, res.lights + res.brake + res.blink_l + res.blink_r + res.deco)
+	var keep: Array = res.lights + res.brake + res.blink_l + res.blink_r + res.deco
+	if res.has("glb_node"):
+		keep.append(res.glb_node)
+	merge(body, keep)
 	return res
 
 

@@ -3,8 +3,9 @@ extends Node
 ## الحالة العامة: الحفظ، الإعدادات، الأزرار، الخط العربي
 ## برمجة وتطوير ابراهيم الخزرجي — https://ibraprogram.netlify.app/
 
-const VERSION := "0.1.0"
+const VERSION := "0.2.0"
 const SAVE_PATH := "user://save_%d.json"
+const SAVE_PATH_EMB := "user://truck_save_%d.json"
 const SITE := "https://ibraprogram.netlify.app/"
 const TELEGRAM := "https://t.me/ibraprogram"
 const TIKTOK := "ibraprogram"
@@ -16,6 +17,8 @@ const STEER_FREE := 2
 const STEER_NAMES := ["استدارة آلية", "استدارة مساعدة", "قيادة حرة بالمقود"]
 
 var slot := 0
+## مدمجة داخل IBRA DRIVE (مو لعبة مستقلة)
+var embedded := false
 var data := {}
 var font: FontFile
 var font_black: FontFile
@@ -26,6 +29,7 @@ var trip := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	embedded = str(ProjectSettings.get_setting("application/config/name")) != "IBRA TRUCK"
 	_setup_font()
 	_setup_input()
 	load_game()
@@ -39,7 +43,8 @@ func _setup_font() -> void:
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 20
-	get_tree().root.theme = theme
+	if not embedded:
+		get_tree().root.theme = theme
 
 
 func _load_font(ar: String, lat: String) -> FontFile:
@@ -53,7 +58,13 @@ func _load_font(ar: String, lat: String) -> FontFile:
 
 
 # ------------------------------------------------------------------ الأزرار
+## داخل IBRA DRIVE الأزرار تاخذ بادئة tr_ حتى ما تتعارض ويه أزرار اللعبة الأم
+func act(a: String) -> String:
+	return ("tr_" + a) if embedded else a
+
+
 func _key(action: String, keys: Array, pads: Array = [], axis := -1, axis_dir := 0.0) -> void:
+	action = act(action)
 	if not InputMap.has_action(action):
 		InputMap.add_action(action, 0.2)
 	for k in keys:
@@ -121,7 +132,7 @@ func defaults() -> Dictionary:
 
 func load_game() -> void:
 	data = defaults()
-	var p := SAVE_PATH % slot
+	var p := (SAVE_PATH_EMB if embedded else SAVE_PATH) % slot
 	for path in [p, p + ".bak"]:
 		if not FileAccess.file_exists(path):
 			continue
@@ -131,7 +142,8 @@ func load_game() -> void:
 		var j = JSON.parse_string(f.get_as_text())
 		if j is Dictionary:
 			_merge(data, j)
-			return
+			break
+	_sync_host_money(true)
 
 
 func _merge(dst: Dictionary, src: Dictionary) -> void:
@@ -143,13 +155,33 @@ func _merge(dst: Dictionary, src: Dictionary) -> void:
 
 
 func save_game() -> void:
-	var p := SAVE_PATH % slot
+	var p := (SAVE_PATH_EMB if embedded else SAVE_PATH) % slot
 	# نسخة احتياطية من آخر حفظ سليم
 	if FileAccess.file_exists(p):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(p), ProjectSettings.globalize_path(p + ".bak"))
 	var f := FileAccess.open(p, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "\t"))
+	_sync_host_money(false)
+
+
+## داخل IBRA DRIVE: نفس الفلوس (coins) للعبتين
+func _sync_host_money(pull: bool) -> void:
+	# اقتصاد التريلات بالدينار منفصل عن نقاط IBRA DRIVE (الأرقام مختلفة تماماً)
+	if true or not embedded:
+		return
+	var host := get_node_or_null("/root/Game")
+	if host == null or host == self or not ("data" in host):
+		return
+	var hd: Dictionary = host.data
+	if not hd.has("coins"):
+		return
+	if pull:
+		data.money = int(hd.coins)
+	else:
+		hd.coins = int(data.money)
+		if host.has_method("save_game"):
+			host.call("save_game")
 
 
 func setting(k: String, def = null):
@@ -165,6 +197,15 @@ func set_setting(k: String, v) -> void:
 func apply_settings() -> void:
 	var vol: float = setting("volume", 0.8)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(vol, 0.001)))
+
+
+## الرجوع لقائمة IBRA DRIVE (لما تكون مدمجة)
+func exit_to_host() -> void:
+	var host := get_node_or_null("/root/Game")
+	if host and host != self and host.has_method("goto"):
+		host.call("goto", "menu")
+	else:
+		get_tree().quit()
 
 
 static func is_mobile() -> bool:

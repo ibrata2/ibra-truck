@@ -82,11 +82,25 @@ func _ready() -> void:
 	shot_path = Game.arg("shot", "")
 	shot_time = float(Game.arg("shot-time", "6"))
 	auto_gas = Game.arg("auto") != ""
-	test_mode = Game.arg("test") != ""
+	test_mode = Game.arg("test") != "" or Game.arg("legends-test") != ""
 	_build_world()
 	_spawn()
 	_build_ui()
 	_setup_env()
+	if ai:
+		ai.bays = {}
+		for f in fuel_stations:
+			ai.bays[f.id] = f.bay
+		ai.bays[rest.id] = rest.bay
+		ai.fatigue = randf_range(0.15, 0.3)
+		rival.fuel = randf_range(0.3, 0.38)
+	if ai:
+		ai.bays = {}
+		for f in fuel_stations:
+			ai.bays[f.id] = f.bay
+		ai.bays[rest.id] = rest.bay
+		ai.fatigue = randf_range(0.15, 0.3)
+		rival.fuel = randf_range(0.3, 0.36)
 	var skip := Game.arg("s") != "" or Game.arg("skipintro") != ""
 	if Game.arg("s") != "":
 		_teleport(float(Game.arg("s")), int(Game.arg("lane", "1")))
@@ -176,7 +190,7 @@ func _make_sim(cargo: Dictionary, _k: float) -> TruckSim:
 	s.slosh = 1.0 if cargo.trailer == "tanker" else 0.0
 	s.mode = int(Game.setting("steer_mode", Game.STEER_AUTO))
 	s.auto_gear = bool(Game.setting("gearbox_auto", true))
-	s.fuel = 0.55
+	s.fuel = 0.36
 	return s
 
 
@@ -187,6 +201,7 @@ func _teleport(s: float, lane: int) -> void:
 	player.d = Road.lane_center(lane)
 	player.v = 70.0 / 3.6
 	player.gear = 7
+	player.reverse_t = 0.0
 	pv.attached = true
 	pv.reset_trailer()
 	if rival:
@@ -207,19 +222,21 @@ func _start_intro() -> void:
 	state_t = 0.0
 	var r: Dictionary = depot_start.ramp
 	player.ramp = r
+	player.ramp_lane = 1
 	player.s = r.s_start + 22.0
-	player.d = road.ramp_d(r, player.s)
+	player.d = player.target_d()
 	player.scripted = true
 	# المقطورة واقفة ورا الرأس وتستنى
 	pv.attached = false
-	var tp := road.point(r.s_start + 2.0, road.ramp_d(r, r.s_start + 2.0))
+	var tp := road.point(r.s_start + 2.0, road.ramp_d(r, r.s_start + 2.0) + Road.RAMP_LANE * 0.5)
 	tp.y = road.center(r.s_start).y + 0.045
 	pv.tr_node.global_transform = Transform3D(Basis(Vector3.UP, road.heading(r.s_start)), tp)
 	(pv.trailer.legs as Node3D).visible = true
 	if rival:
 		rival.ramp = r
-		rival.s = r.s_start + 48.0
-		rival.d = road.ramp_d(r, rival.s)
+		rival.ramp_lane = 0
+		rival.s = r.s_start + 2.0
+		rival.d = rival.target_d()
 		rv.reset_trailer()
 	hud.say("ربط المقطورة: " + trip.get("cargo_name", ""), 3.0)
 
@@ -227,8 +244,9 @@ func _start_intro() -> void:
 func _finish_coupling() -> void:
 	var r: Dictionary = depot_start.ramp
 	player.ramp = r
+	player.ramp_lane = 1
 	player.s = r.s_start + 2.0
-	player.d = road.ramp_d(r, player.s)
+	player.d = player.target_d()
 	player.scripted = false
 	player.v = 0.0
 	pv.attached = true
@@ -236,8 +254,9 @@ func _finish_coupling() -> void:
 	(pv.trailer.legs as Node3D).visible = false
 	if rival:
 		rival.ramp = r
-		rival.s = r.s_start + 48.0
-		rival.d = road.ramp_d(r, rival.s)
+		rival.ramp_lane = 0
+		rival.s = r.s_start + 2.0
+		rival.d = rival.target_d()
 		rv.reset_trailer()
 
 
@@ -251,6 +270,7 @@ func _build_ui() -> void:
 	var cl := CanvasLayer.new()
 	add_child(cl)
 	hud = Hud.new()
+	hud.theme = Game.theme
 	cl.add_child(hud)
 	hud.sim = player
 	hud.rival = rival
@@ -375,6 +395,10 @@ func _apply_time() -> void:
 	env.fog_density = 0.0008 + dusty * 0.006 + rain * 0.0025 + night * 0.0004
 	env.ambient_light_energy = lerpf(1.0, 0.25, night)
 	env.tonemap_exposure = lerpf(1.0, 1.35, night)
+	# إنارة الشارع: الأعمدة تضوي والضو يبين على الأسفلت
+	wb.road_mat.set_shader_parameter("night", night)
+	if WorldBuilder.lamp_head_mat:
+		WorldBuilder.lamp_head_mat.emission_energy_multiplier = 6.0 * night
 	var lights := night > 0.4 or rain > 0.0
 	pv.lights_on = lights
 	if rv:
@@ -396,16 +420,16 @@ func _read_input(dt: float) -> void:
 	if player.scripted or state == "park" or state == "done":
 		player.in_gas = 0.0
 		return
-	var gas := Input.get_action_strength("gas")
+	var gas := Input.get_action_strength(Game.act("gas"))
 	if auto_gas:
 		gas = 1.0
 	if test_in.has("gas"):
 		gas = test_in.gas
 	player.in_gas = gas if state == "drive" and not paused else 0.0
-	player.in_brake = test_in.get("brake", Input.get_action_strength("brake"))
-	player.in_ebrake = Input.is_action_pressed("ebrake")
-	player.in_boost = Input.is_action_pressed("boost")
-	player.in_steer = Input.get_action_strength("right") - Input.get_action_strength("left")
+	player.in_brake = test_in.get("brake", Input.get_action_strength(Game.act("brake")))
+	player.in_ebrake = Input.is_action_pressed(Game.act("ebrake"))
+	player.in_boost = Input.is_action_pressed(Game.act("boost"))
+	player.in_steer = Input.get_action_strength(Game.act("right")) - Input.get_action_strength(Game.act("left"))
 	if player.in_brake > 0.3 and not last_brake:
 		pass
 	if last_brake and player.in_brake < 0.1 and player.v < 3.0:
@@ -414,17 +438,17 @@ func _read_input(dt: float) -> void:
 	if player.mode != Game.STEER_FREE:
 		# ضغطة وحدة = مسار واحد، والضغط المستمر يكمل تغيير مسارات بالتتابع
 		var dir := 0
-		if Input.is_action_just_pressed("left"):
+		if Input.is_action_just_pressed(Game.act("left")):
 			dir = -1
 			lane_hold_t = 0.0
-		elif Input.is_action_just_pressed("right"):
+		elif Input.is_action_just_pressed(Game.act("right")):
 			dir = 1
 			lane_hold_t = 0.0
-		elif Input.is_action_pressed("left") or Input.is_action_pressed("right"):
+		elif Input.is_action_pressed(Game.act("left")) or Input.is_action_pressed(Game.act("right")):
 			lane_hold_t += dt
 			if lane_hold_t > player.lane_change_time() * 0.95:
 				lane_hold_t = 0.0
-				dir = -1 if Input.is_action_pressed("left") else 1
+				dir = -1 if Input.is_action_pressed(Game.act("left")) else 1
 		if dir != 0:
 			_try_lane(dir)
 
@@ -444,37 +468,37 @@ func _try_lane(dir: int) -> void:
 
 
 func _handle_actions() -> void:
-	if Input.is_action_just_pressed("pause"):
+	if Input.is_action_just_pressed(Game.act("pause")):
 		_toggle_pause()
 	if paused:
 		return
-	if Input.is_action_just_pressed("camera"):
+	if Input.is_action_just_pressed(Game.act("camera")):
 		rig.next()
 		hud.say("الكاميرا: " + CamRig.NAMES[rig.mode], 1.2)
-	if Input.is_action_just_pressed("cab"):
+	if Input.is_action_just_pressed(Game.act("cab")):
 		rig.toggle_cab()
 		hud.say("الكاميرا: " + CamRig.NAMES[rig.mode], 1.2)
-	rig.look_back = Input.is_action_pressed("look_back")
-	if Input.is_action_just_pressed("lights"):
+	rig.look_back = Input.is_action_pressed(Game.act("look_back"))
+	if Input.is_action_just_pressed(Game.act("lights")):
 		pv.lights_on = not pv.lights_on
-	if Input.is_action_just_pressed("deco"):
+	if Input.is_action_just_pressed(Game.act("deco")):
 		deco_i = (deco_i + 1) % 6
 		pv.deco_on = deco_i > 0
 		pv.deco_pattern = [0, 1, 2, 3, 4, 0][deco_i]
 		pv.deco_color = [Color(0.2, 0.65, 1.0), Color(0.2, 0.65, 1.0), Color(1.0, 0.3, 0.6), Color(0.3, 1.0, 0.5), Color.WHITE, Color(1.0, 0.75, 0.2)][deco_i]
 		hud.say("الإضاءة الاستعراضية: " + ["طافية", "متسلسل", "نبضات", "أمواج", "قوس قزح", "ثابت ذهبي"][deco_i], 1.2)
-	if Input.is_action_just_pressed("steer_mode"):
+	if Input.is_action_just_pressed(Game.act("steer_mode")):
 		player.mode = (player.mode + 1) % 3
 		Game.data.settings.steer_mode = player.mode
 		hud.say("وضع القيادة: " + Game.STEER_NAMES[player.mode], 1.6)
-	if Input.is_action_just_pressed("map"):
+	if Input.is_action_just_pressed(Game.act("map")):
 		hud.map_open = not hud.map_open
-	if Input.is_action_just_pressed("horn"):
+	if Input.is_action_just_pressed(Game.act("horn")):
 		traffic.honk_from(player)
-	audio.horn = Input.is_action_pressed("horn")
-	if Input.is_action_just_pressed("reset") and state == "drive":
+	audio.horn = Input.is_action_pressed(Game.act("horn"))
+	if Input.is_action_just_pressed(Game.act("reset")) and state == "drive":
 		_reset_to_road()
-	if Input.is_action_just_pressed("interact"):
+	if Input.is_action_just_pressed(Game.act("interact")):
 		_interact()
 
 
@@ -492,7 +516,7 @@ func _toggle_pause() -> void:
 
 func _reset_to_road() -> void:
 	if not player.ramp.is_empty():
-		player.d = road.ramp_d(player.ramp, player.s)
+		player.d = player.target_d()
 	else:
 		player.d = Road.lane_center(player.lane)
 	player.d_vel = 0.0
@@ -605,7 +629,8 @@ func _physics_process(dt: float) -> void:
 			elapsed += dt
 			if hud.time_left > 0.0:
 				hud.time_left = maxf(hud.time_left - dt, 0.0)
-			fatigue = minf(fatigue + dt / 900.0, 1.0)
+			fatigue = minf(fatigue + dt / 700.0, 1.0)
+			player.fatigue = fatigue
 		"park":
 			_park_step(dt)
 	_read_input(dt)
@@ -620,15 +645,27 @@ func _physics_process(dt: float) -> void:
 				if rival.ramp.is_empty() and rival.s > S_DEPOT - 380.0 and rival.ramp_armed == "":
 					rival.lane = Road.LANES - 1
 					rival.ramp_armed = depot_end.ramp.id
+				var was_ramp: String = rival.ramp.get("id", "")
 				ai.update(dt, player, traffic, S_CP, trucks)
 				if ai.honk:
 					traffic.honk_from(rival)
-				if not rival.ramp.is_empty() and rival.ramp.id == depot_end.ramp.id and rival.s > depot_end.ramp.s_end + 30.0:
-					rival.in_gas = 0.0
-					rival.in_brake = 1.0
-					if rival.v < 0.5:
-						rival_done_t = elapsed
-						hud.say("المنافس وصل المخزن!", 2.5)
+				var now_ramp: String = rival.ramp.get("id", "")
+				if now_ramp != was_ramp and now_ramp != "":
+					var why: String = {"fuel": "يعبّي بانزين", "rest": "يستريح وياكل"}.get(rival.ramp.kind, "")
+					if why != "":
+						hud.say("المنافس نزل للمحطة " + why + "! فرصتك تسبقه", 3.0)
+				if ai.status != "":
+					hud.say(ai.status, 2.5)
+					ai.status = ""
+				if not rival.ramp.is_empty() and rival.ramp.id == depot_end.ramp.id:
+					# المنافس يركن بالمسار الخارجي حتى ما يسد الطريق عليك
+					rival.ramp_lane = 1
+					if rival.s > depot_end.ramp.s_end + 70.0:
+						rival.in_gas = 0.0
+						rival.in_brake = 1.0
+						if rival.v < 0.5:
+							rival_done_t = elapsed
+							hud.say("المنافس وصل المخزن!", 2.5)
 			else:
 				rival.in_gas = 0.0
 				rival.in_brake = 1.0
@@ -647,7 +684,7 @@ func _intro_step(_dt: float) -> void:
 	# الرأس يرجع لورا تحت المقطورة
 	var t := clampf(state_t / 3.2, 0.0, 1.0)
 	player.s = lerpf(r.s_start + 22.0, r.s_start + 2.0, smoothstep(0.0, 1.0, t))
-	player.d = road.ramp_d(r, player.s)
+	player.d = player.target_d()
 	player.v = 0.0
 	if state_t > 3.2 and not pv.attached:
 		pv.attached = true
@@ -738,9 +775,7 @@ func _checkpoint_logic(dt: float) -> void:
 		"none":
 			if front > line - 400.0 and front < line:
 				cp_state = "approach"
-				hud.say("سيطرة قدامك: خفف وادخل ممر التريلات اليمين", 3.0)
-				if player.mode != Game.STEER_FREE and player.ramp.is_empty():
-					player.lane = Road.LANES - 1
+				hud.say("سيطرة قدامك: خفف واوكف عند الخط (الممر الأيمن أو الوسطي)", 3.0)
 		"approach":
 			if front > line - 80.0 and player.kmh() > 30.0:
 				hud.warning("خفف السرعة! سيطرة")
@@ -1000,6 +1035,9 @@ func _process(dt: float) -> void:
 		rv.update(dt)
 	var cab_on := rig.mode == CamRig.CAB
 	cab.set_visible(cab_on)
+	# تصميم GLB مصمت من داخل: نخفيه بالكاميرا الداخلية حتى تبين الكابينة من الداخل
+	if pv.tractor.has("glb_node"):
+		(pv.tractor.glb_node as Node3D).visible = not cab_on
 	touch.cab_mode = cab_on
 	rig.update(dt, pv, rv)
 	cab.update(dt, player, pv.tractor_xf, rain)
@@ -1068,9 +1106,22 @@ func _check(name: String, ok: bool, info := "") -> void:
 
 
 func _press(a: String, sec := 0.1) -> void:
-	Input.action_press(a)
+	Input.action_press(Game.act(a))
 	await _wait(sec)
-	Input.action_release(a)
+	Input.action_release(Game.act(a))
+
+
+func _teleport_player_far() -> void:
+	state = "drive"
+	hud.hide_panel()
+	player.ramp = {}
+	player.s = 1000.0
+	player.lane = 1
+	player.d = Road.lane_center(1)
+	player.v = 0.0
+	player.scripted = false
+	pv.attached = true
+	pv.reset_trailer()
 
 
 func _run_tests() -> void:
@@ -1082,21 +1133,21 @@ func _run_tests() -> void:
 	await _wait(3.5)
 	_check("countdown_to_drive", state == "drive", state)
 	# 2) البنزين يحرك التريلة فعلاً
-	Input.action_press("gas")
+	Input.action_press(Game.act("gas"))
 	await _wait(4.0)
 	_check("gas_moves_truck", player.v > 3.0 and player.in_gas > 0.9, "v=%.1f" % player.v)
-	Input.action_release("gas")
+	Input.action_release(Game.act("gas"))
 	# 3) على الطريق: تغيير مسار أثناء الضغط على البنزين
 	_teleport(2000.0, 1)
-	Input.action_press("gas")
+	Input.action_press(Game.act("gas"))
 	await _wait(0.2)
 	await _press("right")
 	await _wait(1.6)
 	_check("lane_change_right_with_gas", player.lane == 2 and absf(player.d - Road.lane_center(2)) < 0.4, "d=%.2f" % player.d)
 	# الضغط المستمر يغير عدة مسارات
-	Input.action_press("left")
+	Input.action_press(Game.act("left"))
 	await _wait(2.6)
-	Input.action_release("left")
+	Input.action_release(Game.act("left"))
 	await _wait(1.4)
 	_check("hold_multi_lane", player.lane == 0, "lane=%d" % player.lane)
 	# البقاء بين الخطوط على منعطف لمدة طويلة (استدارة آلية)
@@ -1106,7 +1157,7 @@ func _run_tests() -> void:
 		if player.lane_dir == 0:
 			max_dev = maxf(max_dev, absf(player.d - Road.lane_center(player.lane)))
 	_check("auto_steer_stays_in_lane", max_dev < 0.35, "max_dev=%.2f v=%.0f" % [max_dev, player.kmh()])
-	Input.action_release("gas")
+	Input.action_release(Game.act("gas"))
 	# 4) اللمس المتعدد: إصبع على البنزين + إصبع على اليمين بنفس الوقت
 	_teleport(2600.0, 0)
 	player.v = 10.0
@@ -1126,7 +1177,7 @@ func _run_tests() -> void:
 	t2.pressed = true
 	touch._input(t2)
 	await _wait(0.1)
-	var both := Input.is_action_pressed("gas") and Input.is_action_pressed("right")
+	var both := Input.is_action_pressed(Game.act("gas")) and Input.is_action_pressed(Game.act("right"))
 	t2.pressed = false
 	touch._input(t2)
 	var v0 := player.v
@@ -1254,7 +1305,48 @@ func _run_tests() -> void:
 	_check("depot_exit_and_park", state == "park" or state == "done", "state=%s s=%.0f ramp=%s" % [state, player.s, player.ramp.get("id", "-")])
 	await _wait(13.0)
 	_check("delivery_paid", state == "done" and int(Game.data.money) > money1, "money %d→%d" % [money1, int(Game.data.money)])
-	# 10) الحفظ والاسترجاع
+	# 10) المنافس يحتاج بانزين: ينزل للمحطة، يعبّي، ويرجع للطريق
+	if rival:
+		rival_done_t = -1.0
+		rival.ramp = {}
+		rival.ramp_armed = ""
+		rival.s = S_FUEL2 - 700.0
+		rival.lane = 1
+		rival.d = Road.lane_center(1)
+		rival.v = 20.0
+		rival.fuel = 0.2
+		rival.scripted = false
+		rv.reset_trailer()
+		_teleport_player_far()
+		var took := false
+		var served := false
+		for i in 60 * 120:
+			await get_tree().physics_frame
+			if rival.ramp.get("id", "") == "fuel_2":
+				took = true
+			if took and rival.fuel > 0.99:
+				served = true
+			if served and rival.ramp.is_empty():
+				break
+		_check("rival_takes_fuel_exit", took, "s=%.0f" % rival.s)
+		_check("rival_refuels_and_returns", served and rival.ramp.is_empty(), "fuel=%.2f ramp=%s" % [rival.fuel, rival.ramp.get("id", "-")])
+	# 11) المخرج بمسارين: تكدر تنتقل بينهم
+	test_in = {}
+	player.reverse_t = 0.0
+	_teleport(S_FUEL1 - 260.0, 2)
+	player.v = 14.0
+	_interact()
+	for i in 2400:
+		await get_tree().physics_frame
+		test_in.gas = 0.6 if player.v < 12.0 else 0.0
+		if not player.ramp.is_empty():
+			break
+	await _wait(1.0)
+	var d0 := player.d
+	player.request_lane(1)
+	await _wait(1.5)
+	_check("ramp_has_two_lanes", player.ramp_lane == 1 and player.d - d0 > 3.5, "dd=%.1f" % (player.d - d0))
+	# 12) الحفظ والاسترجاع
 	Game.data.money = 777777
 	Game.save_game()
 	Game.data.money = 0

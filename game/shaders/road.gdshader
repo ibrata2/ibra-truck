@@ -8,7 +8,11 @@ uniform float lanes = 3.0;
 uniform float shoulder = 2.6;
 uniform float wet = 0.0;
 uniform float ramp_mode = 0.0;      // 1 = شارع مخرج (خطوط مختلفة)
-uniform float ramp_w = 4.6;
+uniform float ramp_w = 8.4;
+// إنارة الشارع بالليل: أعمدة على الجزرة كل 50 م بذراعين
+uniform float night = 0.0;
+uniform float lamp_spacing = 50.0;
+uniform vec3 lamp_color : source_color = vec3(1.0, 0.82, 0.55);
 uniform float dash_off = 0.0;
 
 varying vec3 wpos;
@@ -59,6 +63,8 @@ void fragment() {
 	} else {
 		float hw = ramp_w * 0.5;
 		paint = max(line(d, -hw + 0.25, 0.15), line(d, hw - 0.25, 0.15));
+		// خط متقطع بين مساري المخرج
+		paint = max(paint, line(d, 0.0, 0.13) * step(fract(s / 9.0), 0.4));
 		// أسهم اتجاه على شارع النزول
 		float a = fract(s / 40.0);
 		if (a > 0.45 && a < 0.55 && abs(d) < 0.6) {
@@ -71,6 +77,13 @@ void fragment() {
 	float wetv = wet * (0.6 + vnoise(wpos.xz * 0.6) * 0.4);
 	c *= 1.0 - wetv * 0.35;
 	ALBEDO = c;
+	if (night > 0.01 && ramp_mode < 0.5) {
+		float ds = fract(s / lamp_spacing + 0.5) - 0.5;
+		ds *= lamp_spacing;
+		float dd = ad - 6.0;
+		float pool = exp(-ds * ds / (2.0 * 11.0 * 11.0)) * exp(-dd * dd / (2.0 * 6.5 * 6.5));
+		EMISSION = c * lamp_color * pool * night * 5.0 + lamp_color * pool * night * 0.02;
+	}
 	ROUGHNESS = mix(mix(0.86, 0.55, paint), 0.12, wetv);
 	SPECULAR = mix(0.4, 0.7, wetv);
 }

@@ -7,8 +7,21 @@ const DriveScript := preload("res://scripts/drive.gd")
 var current: Node
 
 
+var _old_ticks := 60
+
+
+## الفيزياء مال التريلات مضبوطة على 60 بالثانية (IBRA DRIVE يشتغل 120)
+func _enter_tree() -> void:
+	_old_ticks = Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = 60
+
+
+func _exit_tree() -> void:
+	Engine.physics_ticks_per_second = _old_ticks
+
+
 func _ready() -> void:
-	if Game.arg("drive") != "" or Game.arg("s") != "" or Game.arg("test") != "":
+	if Game.arg("drive") != "" or Game.arg("s") != "" or Game.arg("test") != "" or Game.arg("legends-test") != "":
 		if Game.arg("free") != "":
 			Game.trip = Contracts.make_trip("dates", "", "afternoon", "clear", "free")
 		elif Game.arg("cargo") != "":

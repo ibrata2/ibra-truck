@@ -19,6 +19,8 @@ var psi := 0.0                # زاوية الرأس نسبة للطريق
 var lane := 2
 var ramp: Dictionary = {}     # المخرج الحالي (فارغ = على الطريق الرئيسي)
 var ramp_armed := ""          # اللاعب طلب النزول للمخرج القادم
+var ramp_lane := 0            # مسار داخل المخرج: 0 الداخلي، 1 الخارجي
+var fatigue := 0.0
 var gear := 1
 var rpm := 700.0
 var shift_t := 0.0
@@ -78,15 +80,26 @@ func setup_spec(spec: Dictionary) -> void:
 ## مدة تغيير المسار 0.55 – 1.2 ثانية حسب الوزن والسرعة
 func lane_change_time() -> float:
 	var mf := clampf((mass() - 12000.0) / 30000.0, 0.0, 1.0)
-	return clampf(0.55 + mf * 0.45 + v / 34.0 * 0.2, 0.55, 1.2)
+	# التعب يبطّئ ردة الفعل
+	return clampf(0.55 + mf * 0.45 + v / 34.0 * 0.2, 0.55, 1.2) * (1.0 + maxf(fatigue - 0.7, 0.0) * 1.5)
 
 
 func request_lane(dir: int) -> bool:
 	if scripted:
 		return false
 	if not ramp.is_empty():
-		# داخل المخرج: يسار قبل ما ينفصل يرجّعك للطريق
-		if dir < 0 and road.ramp_d(ramp, s) - Road.edge_right() < Road.LANE_W * 1.4 and s < ramp.s_start + 200.0:
+		# داخل المخرج مسارين: يمين/يسار بيناتهم، ويسار من الداخلي قبل الانفصال يرجعك للطريق
+		if dir > 0 and ramp_lane == 0:
+			ramp_lane = 1
+			lane_dir = 1
+			blink_t = 1.6
+			return true
+		if dir < 0 and ramp_lane == 1:
+			ramp_lane = 0
+			lane_dir = -1
+			blink_t = 1.6
+			return true
+		if dir < 0 and road.ramp_d(ramp, s) - Road.edge_right() - Road.RAMP_W * 0.5 < Road.LANE_W * 1.2 and s < ramp.s_start + 200.0 and not ramp.from_side:
 			ramp = {}
 			lane = Road.LANES - 1
 			lane_dir = -1
@@ -128,7 +141,7 @@ func try_take_exit() -> bool:
 
 func target_d() -> float:
 	if not ramp.is_empty():
-		return road.ramp_d(ramp, s)
+		return road.ramp_d(ramp, s) + (ramp_lane - 0.5) * Road.RAMP_LANE
 	return Road.lane_center(lane)
 
 
@@ -142,6 +155,7 @@ func step(dt: float) -> void:
 			if r.id == ramp_armed and s >= r.s_start + 40.0 and s < r.s_start + 160.0:
 				ramp = r
 				ramp_armed = ""
+				ramp_lane = 0
 				break
 			if r.id == ramp_armed and s > r.s_start + 160.0:
 				ramp_armed = ""
@@ -206,7 +220,7 @@ func step(dt: float) -> void:
 		boost = maxf(boost - dt * 0.12, 0.0)
 	else:
 		boost = minf(boost + dt * 0.03, 1.0)
-	fuel = maxf(fuel - fuel_lph * (0.25 + gas * 0.9) * (m / 33000.0) * dt / 3600.0 / tank_l * 6.0, 0.0)
+	fuel = maxf(fuel - fuel_lph * (0.25 + gas * 0.9) * (m / 33000.0) * dt / 3600.0 / tank_l * 18.0, 0.0)
 	stopped_t = stopped_t + dt if absf(v) < 0.4 else 0.0
 	# ---------------- الحمولة السائلة تتموّج مع الفرامل والتسارع
 	if slosh > 0.0:
