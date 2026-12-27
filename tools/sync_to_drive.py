@@ -5,7 +5,7 @@ import os, re, shutil, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game")
 DST = os.path.join(sys.argv[1], "truck")
-DIRS = ["scripts", "shaders", "fonts", "models", "sounds"]
+DIRS = ["scripts", "shaders", "fonts", "models", "sounds", "murals"]
 
 if os.path.isdir(DST):
     shutil.rmtree(DST)
