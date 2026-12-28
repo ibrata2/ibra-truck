@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://n10g2cc6okqr"
+path="res://.godot/imported/lm_ishtar_0.webp-d19cde4ace4f108e63c96d0438acf062.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "309a1479cbdd105b7d3747d906ac63a5"
+}
+
+[deps]
+
+source_file="res://models/props/lm_ishtar_0.webp"
+dest_files=["res://.godot/imported/lm_ishtar_0.webp-d19cde4ace4f108e63c96d0438acf062.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

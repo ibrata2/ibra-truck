@@ -285,7 +285,65 @@ def m_speed():
     return im
 
 
+def m_malwiya():
+    # هدية: ملوية سامراء بالغروب
+    im = grad((60, 20, 50), (250, 160, 70))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 262, W, H], fill=(120, 70, 40))
+    cx, base = W * 0.72, 262
+    for i in range(7):
+        w0 = 150 - i * 19
+        y0 = base - i * 30
+        d.polygon([(cx - w0, y0), (cx + w0, y0), (cx + w0 - 10, y0 - 30), (cx - w0 + 10, y0 - 30)], fill=(150 - i * 6, 95 - i * 4, 55))
+        d.line([(cx - w0 + 4, y0 - 4), (cx + w0 - 14, y0 - 26)], fill=(90, 55, 30), width=5)
+    d.rectangle([cx - 14, base - 240, cx + 14, base - 210], fill=(130, 80, 45))
+    glow_text(im, "ملوية سامراء", (W * 0.3, 150), 96, (255, 235, 180), (255, 130, 50, 255))
+    frame(im, (255, 210, 120))
+    return im
+
+
+def m_goldpalm():
+    # هدية: نخلة ذهبية على أسود
+    rng = random.Random(21)
+    im = Image.new("RGB", (W, H), (8, 6, 4))
+    d = ImageDraw.Draw(im)
+    for x in [150, 420, 1110, 1380]:
+        palm(d, x, 300, rng.uniform(200, 250), (235, 180, 60), rng)
+    for i in range(160):
+        x, y = rng.uniform(0, W), rng.uniform(0, H)
+        d.ellipse([x, y, x + 2, y + 2], fill=(255, 220, 120))
+    glow_text(im, "عراق الذهب", (W * 0.5, 165), 110, (255, 220, 110), (255, 170, 30, 255), blur=12)
+    frame(im, (235, 180, 60))
+    return im
+
+
+def m_father():
+    # هدية آخر فصل: تريلة الأب
+    im = grad((5, 10, 30), (30, 40, 90))
+    d = ImageDraw.Draw(im)
+    rng = random.Random(33)
+    for i in range(120):
+        x, y = rng.uniform(0, W), rng.uniform(0, 200)
+        d.ellipse([x, y, x + 2, y + 2], fill=(230, 230, 255))
+    d.ellipse([W * 0.85 - 40, 30, W * 0.85 + 40, 110], fill=(250, 245, 220))
+    d.rectangle([0, 270, W, H], fill=(25, 25, 30))
+    for x in range(0, W, 90):
+        d.rectangle([x, 292, x + 50, 298], fill=(240, 210, 80))
+    # تريلة حمرة سلويت
+    x0 = 860
+    d.rectangle([x0, 160, x0 + 120, 262], fill=(170, 20, 15))
+    d.rectangle([x0 + 125, 120, x0 + 560, 255], fill=(200, 200, 205))
+    for wx in [x0 + 30, x0 + 95, x0 + 420, x0 + 480, x0 + 530]:
+        d.ellipse([wx - 22, 245, wx + 22, 289], fill=(15, 15, 15))
+    for k in range(12):
+        d.ellipse([x0 + 140 + k * 34, 126, x0 + 152 + k * 34, 138], fill=(255, 200, 60))
+    glow_text(im, "على خطى أبوي", (W * 0.3, 150), 100, (255, 230, 170), (255, 80, 40, 255), blur=12)
+    frame(im, (255, 200, 80))
+    return im
+
+
 ART = {
+    "malwiya": m_malwiya, "goldpalm": m_goldpalm, "father": m_father,
     "sunset": m_sunset, "ishtar": m_ishtar, "flames": m_flames, "callig": m_callig, "marsh": m_marsh,
     "mountains": m_mountains, "flag": m_flag, "night": m_night, "arabesque": m_arabesque, "speed": m_speed,
 }
